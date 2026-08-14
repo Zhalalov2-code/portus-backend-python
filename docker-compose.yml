@@ -1,0 +1,73 @@
+services:
+  web:
+    build: .
+    container_name: portus1_fastapi_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - portusapp
+      - proxy
+
+  db:
+    image: mysql:8.0
+    container_name: portusapp_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASS}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASS}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - portusapp
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: portusapp_phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8889:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: ${DB_USER}
+      PMA_PASSWORD: ${DB_PASS}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - portusapp
+      - proxy
+
+  redis:
+    image: redis:7-alpine
+    container_name: portusapp_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - portusapp
+
+volumes:
+  db_data:
+  redis_data:
+
+networks:
+  portusapp:
+    driver: bridge
+  proxy:
+    external: true
+    name: school_proxy_network

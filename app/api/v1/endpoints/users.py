@@ -1,0 +1,190 @@
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import get_current_user, get_current_admin, get_password_hash, is_admin
+from app.models.user import User, UserModuleAccess
+from app.schemas.user import UserCreate, UserUpdate, UserOut, ACCESS_MODULES
+from app.services.redis_broadcaster import broadcaster, entity_event
+
+router = APIRouter()
+
+def _modules_for(db: Session, user_ids: List[int]) -> dict:
+    """
+    Granted dashboard modules per user, in one query.
+    """
+    if not user_ids:
+        return {}
+    granted = {}
+    for row in db.query(UserModuleAccess).filter(UserModuleAccess.user_id.in_(user_ids)).all():
+        granted.setdefault(row.user_id, []).append(row.module)
+    return granted
+
+def _set_modules(db: Session, user_id: int, modules: List[str]) -> None:
+    """
+    Replace a user's module grants. Unknown module names are ignored so a stale
+    client can't blow up on the table's ENUM.
+    """
+    wanted = {m for m in modules if m in ACCESS_MODULES}
+    db.query(UserModuleAccess).filter(UserModuleAccess.user_id == user_id).delete(synchronize_session=False)
+    for module in sorted(wanted):
+        db.add(UserModuleAccess(user_id=user_id, module=module))
+
+def _with_modules(db: Session, user: User) -> UserOut:
+    out = UserOut.model_validate(user)
+    out.modules = _modules_for(db, [user.id]).get(user.id, [])
+    return out
+
+@router.get("/users", response_model=List[UserOut], tags=["Users"])
+def get_users(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Get all employees/users together with their module grants.
+    """
+    users = db.query(User).all()
+    granted = _modules_for(db, [u.id for u in users])
+
+    result = []
+    for u in users:
+        out = UserOut.model_validate(u)
+        out.modules = granted.get(u.id, [])
+        result.append(out)
+    return result
+
+@router.get("/users/{user_id}", response_model=UserOut, tags=["Users"])
+def get_user_by_id(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Get specific user by ID.
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    return _with_modules(db, user)
+
+@router.post("/users", response_model=UserOut, status_code=201, tags=["Users"])
+def create_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
+):
+    """
+    Create a new user/employee (Admin only).
+    """
+    existing = db.query(User).filter(User.username == payload.username).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Имя пользователя уже занято")
+
+    hashed_pwd = get_password_hash(payload.password)
+    user = User(
+        username=payload.username,
+        password=hashed_pwd,
+        name=payload.name,
+        lastname=payload.lastname,
+        role=payload.role,
+        department_id=payload.department_id,
+        vacation_days_per_year=payload.vacation_days_per_year
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    if payload.modules is not None:
+        _set_modules(db, user.id, payload.modules)
+        db.commit()
+
+    broadcaster.publish_sync("users", entity_event("user", "created", id=user.id))
+    return _with_modules(db, user)
+
+@router.put("/users/{user_id}", response_model=UserOut, tags=["Users"])
+def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Update an existing user. Admins can update anyone; other users may only
+    update their own profile, and may not change their own role/department/
+    vacation allowance.
+    """
+    admin = is_admin(current_user)
+    is_self = current_user.get("id") == user_id
+
+    if not admin and not is_self:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+
+    # The profile form resubmits role/department/vacation days unchanged, so only
+    # an actual change to one of them is an admin-level action.
+    if not admin:
+        privileged = (
+            (payload.role is not None and payload.role != user.role),
+            (payload.department_id is not None and payload.department_id != user.department_id),
+            (payload.vacation_days_per_year is not None and payload.vacation_days_per_year != user.vacation_days_per_year),
+        )
+        if any(privileged):
+            raise HTTPException(
+                status_code=403,
+                detail="Только администратор может изменять роль, отдел или дни отпуска"
+            )
+
+    if payload.username and payload.username != user.username:
+        existing = db.query(User).filter(User.username == payload.username).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="Имя пользователя уже занято")
+        user.username = payload.username
+
+    if payload.password:
+        user.password = get_password_hash(payload.password)
+
+    if payload.name is not None:
+        user.name = payload.name
+    if payload.lastname is not None:
+        user.lastname = payload.lastname
+    if payload.role is not None:
+        user.role = payload.role
+    if payload.department_id is not None:
+        user.department_id = payload.department_id
+    if payload.vacation_days_per_year is not None:
+        user.vacation_days_per_year = payload.vacation_days_per_year
+
+    # Module grants are an admin-level setting, like role/department.
+    if payload.modules is not None:
+        if not admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Только администратор может изменять права доступа к модулям"
+            )
+        _set_modules(db, user.id, payload.modules)
+
+    db.commit()
+    db.refresh(user)
+    broadcaster.publish_sync("users", entity_event("user", "updated", id=user.id))
+    return _with_modules(db, user)
+
+@router.delete("/users/{user_id}", tags=["Users"])
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_admin)
+):
+    """
+    Delete a user.
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    db.delete(user)
+    db.commit()
+    broadcaster.publish_sync("users", entity_event("user", "deleted", id=user_id))
+    return {"status": 200, "message": "Пользователь удален"}

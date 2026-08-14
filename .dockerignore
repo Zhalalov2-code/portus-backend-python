@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.example
+.git/
+.gitignore
+venv/
+.venv/
+.idea/
+.vscode/
+debug.log
+scripts/
+uploads/
+README.md
+tests/
+.env.*
