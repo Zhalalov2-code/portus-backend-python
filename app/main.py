@@ -34,13 +34,15 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
     logger.info("Shutting down Portus FastAPI Server...")
 
+PROJECT_PREFIX = "/portusAdminApi"
+
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
     description="Portus Transportation Management System — Modern FastAPI Backend",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url=f"{PROJECT_PREFIX}/docs",
+    redoc_url=f"{PROJECT_PREFIX}/redoc",
+    openapi_url=f"{PROJECT_PREFIX}/openapi.json",
     lifespan=lifespan,
 )
 
@@ -57,17 +59,17 @@ os.makedirs("uploads", exist_ok=True)
 #                portusappapi.portus-logistics.de (and the WS subdomain) to the
 #                app without a prefix.
 # Removing either mount breaks one of the clients.
-app.include_router(api_router, prefix="/api/v1")
-app.include_router(api_router)
+app.include_router(api_router, prefix=PROJECT_PREFIX + "/api/v1")
+app.include_router(api_router, prefix=PROJECT_PREFIX)
 
 # Mount static files for uploads. Clients build file URLs against `/api/uploads`
 # (the production reverse proxy serves the app at the root without /api/v1), and
 # the dev clients use `/api/v1/uploads`, so both prefixes are served.
-app.mount("/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
-app.mount("/api/uploads", StaticFiles(directory="uploads"), name="uploads_root")
+app.mount(PROJECT_PREFIX + "/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.mount(PROJECT_PREFIX + "/api/uploads", StaticFiles(directory="uploads"), name="uploads_root")
 
-@app.get("/", tags=["Health"])
-@app.get("/health", tags=["Health"])
+@app.get(PROJECT_PREFIX + "/", tags=["Health"])
+@app.get(PROJECT_PREFIX + "/health", tags=["Health"])
 def health_check(db: Session = Depends(get_db)):
     """
     Health check endpoint. Tests database connection and reports 503 when the
