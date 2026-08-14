@@ -39,22 +39,25 @@ jobs:
       - name: Test Docker Compose configuration
         run: |
           # Проверяем, что docker-compose.yml собирается без ошибок
-          docker-compose build
-          
-  # deploy:
-  #   name: Deploy to Server
-  #   needs: build-and-test
-  #   runs-on: ubuntu-latest
-  #   if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-  #   steps:
-  #     - name: Deploy via SSH
-  #       uses: appleboy/ssh-action@v1.0.3
-  #       with:
-  #         host: ${{ secrets.SERVER_HOST }}
-  #         username: ${{ secrets.SERVER_USER }}
-  #         key: ${{ secrets.SERVER_SSH_KEY }}
-  #         script: |
-  #           cd /path/to/your/project
-  #           git pull origin main
-  #           docker-compose build
-  #           docker-compose up -d
+          docker compose build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          script: |
+              cd /home/zhalalov2/portusApp2
+              git pull origin main
+              docker compose down
+              docker compose up -d --build 
