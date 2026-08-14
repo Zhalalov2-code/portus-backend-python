@@ -63,6 +63,20 @@ def db_session():
     transaction.rollback()
     connection.close()
 
+class PrefixTestClient:
+    def __init__(self, client):
+        self._client = client
+    def _p(self, url):
+        return f"/portusAdminApi{url}" if str(url).startswith("/") else url
+    def get(self, url, **kw): return self._client.get(self._p(url), **kw)
+    def post(self, url, **kw): return self._client.post(self._p(url), **kw)
+    def put(self, url, **kw): return self._client.put(self._p(url), **kw)
+    def delete(self, url, **kw): return self._client.delete(self._p(url), **kw)
+    def patch(self, url, **kw): return self._client.patch(self._p(url), **kw)
+    def websocket_connect(self, url, **kw): return self._client.websocket_connect(self._p(url), **kw)
+    @property
+    def headers(self): return self._client.headers
+
 @pytest.fixture(scope="function")
 def client(db_session):
     """Provides a TestClient with the database dependency overridden."""
@@ -71,7 +85,7 @@ def client(db_session):
         
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
-        yield test_client
+        yield PrefixTestClient(test_client)
     app.dependency_overrides.clear()
 
 from app.models.user import User
