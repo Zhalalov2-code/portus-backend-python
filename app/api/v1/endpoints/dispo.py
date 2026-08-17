@@ -1,7 +1,6 @@
 from datetime import date
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -92,22 +91,16 @@ def create_dispo_order(
     """
     Create a new dispo order.
     """
-    try:
-        order_data = payload.model_dump()
-        order_data["created_by"] = current_user["id"]
-        order_data["updated_by"] = current_user["id"]
+    order_data = payload.model_dump()
+    order_data["created_by"] = current_user["id"]
+    order_data["updated_by"] = current_user["id"]
 
-        order = DispoOrder(**order_data)
-        db.add(order)
-        db.commit()
-        db.refresh(order)
-        broadcaster.publish_sync("dispo", entity_event("dispo_order", "created", id=order.id))
-        return order
-    except Exception as e:
-        import traceback
-        error_msg = traceback.format_exc()
-        # Return 400 instead of 500 so Nginx proxy doesn't swallow the CORS headers on intercept
-        return JSONResponse(status_code=400, content={"detail": "Database error", "error": str(e), "trace": error_msg})
+    order = DispoOrder(**order_data)
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+    broadcaster.publish_sync("dispo", entity_event("dispo_order", "created", id=order.id))
+    return order
 
 @router.put("/dispo/orders/{order_id}", response_model=DispoOrderOut, tags=["Dispo"])
 def update_dispo_order(
