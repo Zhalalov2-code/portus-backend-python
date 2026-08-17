@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://portus-management.netlify.app"
+    ALLOWED_ORIGIN: str = ""
 
     # Inactivity TTL for User Tokens (4 hours = 14400s)
     USER_INACTIVITY_TTL: int = 14400
@@ -59,7 +60,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> List[str]:
-        return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+        origins_str = self.ALLOWED_ORIGINS
+        if self.ALLOWED_ORIGIN:
+            origins_str += "," + self.ALLOWED_ORIGIN
+        return [origin.strip() for origin in origins_str.split(",") if origin.strip()]
 
     @property
     def database_url(self) -> str:
