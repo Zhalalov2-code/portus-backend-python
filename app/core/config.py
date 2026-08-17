@@ -1,5 +1,5 @@
 from typing import List
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -26,10 +26,36 @@ class Settings(BaseSettings):
     # Driver Token TTL (7 days = 604800s)
     DRIVER_TOKEN_TTL: int = 604800
 
+    # Object storage — Backblaze B2 via its S3-compatible API. Uploads never
+    # touch the app's disk, so the container stays stateless.
+    B2_KEY_ID: str = ""
+    B2_APPLICATION_KEY: str = ""
+    B2_BUCKET_NAME: str = ""
+    # e.g. https://s3.eu-central-003.backblazeb2.com
+    B2_ENDPOINT_URL: str = ""
+    # Derived from the endpoint host when left empty.
+    B2_REGION: str = ""
+    # Set only for a public bucket or a CDN in front of it. When empty, files
+    # are handed out as presigned URLs, so the bucket can stay private.
+    B2_PUBLIC_BASE_URL: str = ""
+    B2_URL_TTL: int = 3600
+
     # Legacy accounts may still store plaintext passwords migrated from PHP.
     # When enabled, a plaintext match transparently upgrades to bcrypt. Disable
     # once all accounts have been re-hashed.
     ALLOW_PLAINTEXT_LOGIN: bool = True
+
+    @property
+    def b2_region(self) -> str:
+        # B2 endpoints look like s3.<region>.backblazeb2.com, and boto3 refuses to
+        # sign without a region, so it's derived rather than required twice in .env.
+        if self.B2_REGION:
+            return self.B2_REGION
+        host = urlparse(self.B2_ENDPOINT_URL).hostname or ""
+        parts = host.split(".")
+        if len(parts) >= 3 and parts[0] == "s3":
+            return parts[1]
+        return "us-east-1"
 
     @property
     def cors_origins(self) -> List[str]:

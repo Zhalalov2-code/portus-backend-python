@@ -2,23 +2,22 @@ import os
 import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject
 from app.models.vehicle_message import MessageLkw, MessageChassi, FilesLkw, FilesChassi
 from app.schemas.vehicle_message import FilesLkwOut, FilesChassiOut
+from app.services import storage
 
 router = APIRouter()
 
 # The legacy PHP backend stores message attachments flat: the DB row keeps only
 # the file name and the clients build the URL as /api/uploads/{lkw|chassi}/{name}.
-UPLOAD_ROOT = "uploads"
+# That contract survives the move to B2 — the object key is just `{kind}/{name}`.
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"}
 MAX_UPLOAD_SIZE = 15 * 1024 * 1024  # 15 MB
-
-os.makedirs(os.path.join(UPLOAD_ROOT, "lkw"), exist_ok=True)
-os.makedirs(os.path.join(UPLOAD_ROOT, "chassi"), exist_ok=True)
 
 # The two clients disagree on the upload contract, so the backend accepts both:
 #   * dashboard: POST /files/upload/lkw/{id_message}, form fields `file` + `document_type`
@@ -35,27 +34,40 @@ def _save_upload(upload: UploadFile, kind: str) -> str:
         raise HTTPException(status_code=400, detail=f"Недопустимый тип файла: {ext or 'без расширения'}")
 
     unique_name = f"{uuid.uuid4().hex}{ext}"
-    target_dir = os.path.join(UPLOAD_ROOT, kind)
-    file_path = os.path.join(target_dir, unique_name)
-
-    total_written = 0
     try:
-        with open(file_path, "wb") as buffer:
-            while chunk := upload.file.read(1024 * 1024):
-                total_written += len(chunk)
-                if total_written > MAX_UPLOAD_SIZE:
-                    raise HTTPException(status_code=413, detail="Файл слишком большой (максимум 15MB)")
-                buffer.write(chunk)
-    except HTTPException:
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        raise
-    except Exception as e:
-        if os.path.exists(file_path):
-            os.remove(file_path)
+        storage.save_upload(
+            upload.file,
+            kind,
+            unique_name,
+            MAX_UPLOAD_SIZE,
+            content_type=upload.content_type,
+        )
+    except storage.FileTooLarge:
+        raise HTTPException(status_code=413, detail="Файл слишком большой (максимум 15MB)")
+    except storage.StorageError as e:
         raise HTTPException(status_code=500, detail=f"Could not save file: {e}")
 
     return unique_name
+
+
+def serve_upload(kind: str, filename: str):
+    """Отдать файл по историческому пути /api/uploads/{kind}/{name}.
+
+    Сам файл лежит в B2, поэтому приложение только переадресует на него: байты
+    идут от Backblaze напрямую клиенту, минуя наш трафик. Путь сохранён ради
+    обратной совместимости — ссылки в БД и в клиентах переписывать не нужно.
+    """
+    if kind not in storage.UPLOAD_KINDS or not storage.is_safe_name(filename):
+        raise HTTPException(status_code=404, detail="Файл не найден")
+
+    try:
+        url = storage.url_for(kind, filename)
+    except storage.StorageError:
+        raise HTTPException(status_code=502, detail="Хранилище недоступно")
+
+    # 307 — временный редирект: presigned-ссылка живёт B2_URL_TTL секунд, и
+    # закешированный постоянный редирект отдавал бы протухшую подпись.
+    return RedirectResponse(url, status_code=307)
 
 
 @router.get("/files_lkw", response_model=List[FilesLkwOut], tags=["Files"])

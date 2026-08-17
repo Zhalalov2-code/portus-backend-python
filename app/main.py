@@ -1,9 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
-import os
 from fastapi import FastAPI, Depends
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -11,15 +9,18 @@ from app.core.config import settings
 from app.core.cors import setup_cors
 from app.core.database import get_db
 from app.api.v1.router import api_router
+from app.api.v1.endpoints.files import serve_upload
+from app.services import storage
 from app.services.redis_broadcaster import broadcaster
 from app.worker.scheduler import start_scheduler, shutdown_scheduler
 
 # Setup logging
 logging.basicConfig(
     level=logging.INFO if not settings.DEBUG else logging.DEBUG,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("app.main")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,11 +29,23 @@ async def lifespan(app: FastAPI):
     """
     logger.info("Initializing Portus FastAPI Server...")
 
+    # Uploads live in B2 and there is no disk fallback, so a missing key means
+    # every upload and every file link is broken. Logged loudly rather than
+    # raised: the rest of the API (dispo, tasks, users) works fine without it,
+    # and crash-looping the whole backend over a storage typo is worse.
+    absent = storage.missing_settings()
+    if absent:
+        logger.error(
+            "Хранилище B2 не настроено — загрузка и отдача файлов работать не будут. "
+            "Не заданы: %s", ", ".join(absent)
+        )
+
     await broadcaster.init()
     start_scheduler()
     yield
     shutdown_scheduler()
     logger.info("Shutting down Portus FastAPI Server...")
+
 
 PROJECT_PREFIX = "/portusAdminApi"
 
@@ -49,9 +62,6 @@ app = FastAPI(
 # Setup CORS
 setup_cors(app)
 
-# Create uploads directory if it doesn't exist
-os.makedirs("uploads", exist_ok=True)
-
 # Include Routers
 # The API is intentionally served under BOTH prefixes:
 #   * /api/v1  — used by the dev clients (dashboard .env and mobile DEV_API).
@@ -62,11 +72,23 @@ os.makedirs("uploads", exist_ok=True)
 app.include_router(api_router, prefix=PROJECT_PREFIX + "/api/v1")
 app.include_router(api_router, prefix=PROJECT_PREFIX)
 
-# Mount static files for uploads. Clients build file URLs against `/api/uploads`
-# (the production reverse proxy serves the app at the root without /api/v1), and
-# the dev clients use `/api/v1/uploads`, so both prefixes are served.
-app.mount(PROJECT_PREFIX + "/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
-app.mount(PROJECT_PREFIX + "/api/uploads", StaticFiles(directory="uploads"), name="uploads_root")
+# Serve uploads. Clients build file URLs against `/api/uploads` (the production
+# reverse proxy serves the app at the root without /api/v1), and the dev clients
+# use `/api/v1/uploads`, so both prefixes are served.
+# These are routes rather than StaticFiles mounts because the files live in B2:
+# the handler redirects to the bucket instead of reading from disk.
+for _uploads_prefix in (
+    PROJECT_PREFIX + "/api/v1/uploads",
+    PROJECT_PREFIX + "/api/uploads",
+):
+    app.add_api_route(
+        _uploads_prefix + "/{kind}/{filename}",
+        serve_upload,
+        methods=["GET"],
+        tags=["Files"],
+        include_in_schema=False,
+    )
+
 
 @app.get(PROJECT_PREFIX + "/", tags=["Health"])
 @app.get(PROJECT_PREFIX + "/health", tags=["Health"])
@@ -87,7 +109,7 @@ def health_check(db: Session = Depends(get_db)):
         "status": "healthy" if db_status == "connected" else "unhealthy",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "database": db_status
+        "database": db_status,
     }
     status_code = 200 if db_status == "connected" else 503
     return JSONResponse(status_code=status_code, content=payload)

@@ -8,12 +8,15 @@ from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
 from app.models.inspection import VehicleDocument
 from app.schemas.inspection import VehicleDocumentOut
+from app.services import storage
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
 
-UPLOAD_DIR = "uploads/documents"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+# Как и вложения к сообщениям, документы адресуются одним именем файла:
+# ключ объекта в B2 — `documents/{file_name}`.
+UPLOAD_KIND = "documents"
+MAX_UPLOAD_SIZE = 15 * 1024 * 1024  # 15 MB
 
 @router.post("/documents", response_model=VehicleDocumentOut, status_code=201, tags=["Vehicle Documents"])
 def create_vehicle_document(
@@ -32,12 +35,18 @@ def create_vehicle_document(
         raise HTTPException(status_code=400, detail="Allowed extensions are PDF, JPG, PNG")
 
     unique_filename = f"doc_{uuid.uuid4().hex}{ext}"
-    file_path = os.path.join(UPLOAD_DIR, unique_filename)
 
     try:
-        with open(file_path, "wb") as buffer:
-            buffer.write(file.file.read())
-    except Exception as e:
+        storage.save_upload(
+            file.file,
+            UPLOAD_KIND,
+            unique_filename,
+            MAX_UPLOAD_SIZE,
+            content_type=file.content_type,
+        )
+    except storage.FileTooLarge:
+        raise HTTPException(status_code=413, detail="Файл слишком большой (максимум 15MB)")
+    except storage.StorageError as e:
         raise HTTPException(status_code=500, detail=f"Could not save file: {e}")
 
     # Fallback to original filename if title is empty
@@ -72,11 +81,9 @@ def delete_vehicle_document(
     if not item:
         raise HTTPException(status_code=404, detail="Документ не найден")
 
-    # Удаляем файл с диска
+    # Удаляем сам файл: с диска и/или из бакета
     if item.file_name:
-        file_path = os.path.join(UPLOAD_DIR, item.file_name)
-        if os.path.exists(file_path):
-            os.remove(file_path)
+        storage.delete(UPLOAD_KIND, item.file_name)
 
     db.delete(item)
     db.commit()

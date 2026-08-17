@@ -10,5 +10,6 @@ redis==8.1.0
 httpx==0.28.1
 python-multipart==0.0.32
 apscheduler==3.11.3
+boto3==1.43.72
 pytest>=8.0.0
 pytest-asyncio>=0.23.0

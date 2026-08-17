@@ -23,6 +23,54 @@ broadcaster.close = mock_close
 broadcaster.publish = mock_publish
 broadcaster.publish_sync = mock_publish_sync
 
+# Stub out B2 for the whole test session. There is no local storage backend any
+# more, so without this every upload test would need real Backblaze credentials
+# and would hit the network.
+from app.core.config import settings as _settings
+from app.services import storage as _storage
+
+_settings.B2_KEY_ID = "test-key-id"
+_settings.B2_APPLICATION_KEY = "test-app-key"
+_settings.B2_BUCKET_NAME = "portus-test"
+_settings.B2_ENDPOINT_URL = "https://s3.eu-central-003.backblazeb2.com"
+_settings.B2_PUBLIC_BASE_URL = ""
+
+
+class FakeS3:
+    """Минимальный двойник S3-клиента: складывает объекты в память."""
+
+    def __init__(self):
+        self.objects = {}
+        self.deleted = []
+
+    def upload_fileobj(self, fileobj, bucket, key, ExtraArgs=None):
+        self.objects[(bucket, key)] = (fileobj.read(), ExtraArgs or {})
+
+    def delete_object(self, Bucket, Key):
+        self.deleted.append((Bucket, Key))
+        self.objects.pop((Bucket, Key), None)
+
+    def generate_presigned_url(self, op, Params, ExpiresIn):
+        return (
+            f"https://s3.test.backblazeb2.com/{Params['Bucket']}/{Params['Key']}"
+            f"?X-Amz-Signature=fake&X-Amz-Expires={ExpiresIn}"
+        )
+
+
+fake_s3 = FakeS3()
+_storage._s3_client = lambda: fake_s3
+
+
+@pytest.fixture
+def b2(monkeypatch):
+    """Чистый фейковый бакет на тест."""
+    monkeypatch.setattr(_storage, "_s3_client", lambda: fake_s3)
+    monkeypatch.setattr(_settings, "B2_PUBLIC_BASE_URL", "")
+    fake_s3.objects.clear()
+    fake_s3.deleted.clear()
+    return fake_s3
+
+
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
 
 # Create an in-memory SQLite engine
