@@ -46,6 +46,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
     logger.exception("Unhandled exception:")
@@ -60,6 +65,23 @@ async def global_exception_handler(request, exc):
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal Server Error", "error": str(exc)},
+        headers=headers
+    )
+
+@app.exception_handler(ResponseValidationError)
+async def validation_exception_handler(request, exc: ResponseValidationError):
+    logger.exception("ResponseValidationError:")
+    origin = request.headers.get("origin")
+    headers = {}
+    if origin in settings.cors_origins:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Access-Control-Allow-Methods"] = "*"
+        headers["Access-Control-Allow-Headers"] = "*"
+    
+    return JSONResponse(
+        status_code=400, # Using 400 to bypass Nginx intercept
+        content={"detail": "Response Validation Error", "error": exc.errors()},
         headers=headers
     )
 
