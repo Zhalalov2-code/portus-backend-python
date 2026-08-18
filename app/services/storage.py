@@ -129,6 +129,11 @@ def save_upload(
     """
     if kind not in UPLOAD_KINDS:
         raise StorageError(f"Неизвестный тип загрузки: {kind}")
+    # Тот же инвариант, что проверяют delete() и выдача файлов. Без него объект
+    # с «небезопасным» именем лёг бы в бакет, но ни отдать, ни удалить его через
+    # приложение было бы уже нельзя.
+    if not is_safe_name(file_name):
+        raise StorageError(f"Недопустимое имя файла: {file_name!r}")
 
     buffer = _buffer_upload(source, max_size)
     try:
@@ -149,6 +154,11 @@ def save_upload(
 def delete(kind: str, file_name: str) -> None:
     """Удалить объект. Отсутствующий ключ ошибкой не считается."""
     if not is_safe_name(file_name) or kind not in UPLOAD_KINDS:
+        # Молча выйти нельзя: строку из БД вызывающий уже удаляет, и объект
+        # остался бы в бакете навсегда без единого следа в логах.
+        logger.warning(
+            "Пропущено удаление из B2: недопустимый ключ %r/%r", kind, file_name
+        )
         return
 
     try:

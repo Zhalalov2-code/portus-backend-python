@@ -36,6 +36,22 @@ def test_save_upload_rejects_oversized_file(b2):
     assert b2.objects == {}
 
 
+def test_save_upload_rejects_unsafe_name(b2):
+    # Тот же инвариант, что у delete() и у выдачи: иначе объект попал бы в бакет,
+    # но приложение не смогло бы его ни отдать, ни удалить.
+    with pytest.raises(storage.StorageError):
+        storage.save_upload(io.BytesIO(b"x"), "lkw", "../evil.jpg", max_size=1024)
+    assert b2.objects == {}
+
+
+def test_delete_logs_when_key_is_skipped(b2, caplog):
+    # Строку из БД вызывающий уже удалил — молчаливый пропуск оставил бы объект
+    # в бакете без следа в логах.
+    with caplog.at_level("WARNING"):
+        storage.delete("documents", "../secret")
+    assert "Пропущено удаление" in caplog.text
+
+
 def test_save_upload_rejects_unknown_kind(b2):
     with pytest.raises(storage.StorageError):
         storage.save_upload(io.BytesIO(b"x"), "secrets", "a.jpg", max_size=1024)

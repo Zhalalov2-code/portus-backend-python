@@ -40,6 +40,16 @@ async def lifespan(app: FastAPI):
             "Не заданы: %s", ", ".join(absent)
         )
 
+    # Публичная база ссылок и требование токена противоречат друг другу: токен
+    # проверяется, но редирект ведёт на вечную неподписанную ссылку, которая
+    # работает у любого, кто её получил. Молчать об этом нельзя — со стороны
+    # конфигурация выглядит защищённой.
+    if settings.B2_PUBLIC_BASE_URL and settings.UPLOADS_REQUIRE_AUTH:
+        logger.error(
+            "B2_PUBLIC_BASE_URL задан вместе с UPLOADS_REQUIRE_AUTH — проверка токена "
+            "бессмысленна: выдаются вечные публичные ссылки. Оставьте что-то одно."
+        )
+
     await broadcaster.init()
     start_scheduler()
     yield
