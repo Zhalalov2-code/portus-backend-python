@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_subject
+from app.core.security import get_current_subject, get_upload_subject
 from app.models.vehicle_message import MessageLkw, MessageChassi, FilesLkw, FilesChassi
 from app.schemas.vehicle_message import FilesLkwOut, FilesChassiOut
 from app.services import storage
@@ -50,12 +50,20 @@ def _save_upload(upload: UploadFile, kind: str) -> str:
     return unique_name
 
 
-def serve_upload(kind: str, filename: str):
+def serve_upload(
+    kind: str,
+    filename: str,
+    subject: Optional[dict] = Depends(get_upload_subject),
+):
     """Отдать файл по историческому пути /api/uploads/{kind}/{name}.
 
-    Сам файл лежит в B2, поэтому приложение только переадресует на него: байты
-    идут от Backblaze напрямую клиенту, минуя наш трафик. Путь сохранён ради
-    обратной совместимости — ссылки в БД и в клиентах переписывать не нужно.
+    Сам файл лежит в приватном бакете B2, поэтому приложение только подписывает
+    ссылку и переадресует на неё: байты идут от Backblaze напрямую клиенту, минуя
+    наш трафик. Путь сохранён ради обратной совместимости — ссылки в БД и в
+    клиентах переписывать не нужно.
+
+    Токен принимается и заголовком, и параметром `?token=`: браузер не умеет
+    слать заголовок из `<img src>`.
     """
     if kind not in storage.UPLOAD_KINDS or not storage.is_safe_name(filename):
         raise HTTPException(status_code=404, detail="Файл не найден")

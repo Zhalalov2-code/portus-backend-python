@@ -4,7 +4,7 @@ import hashlib
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 import bcrypt
-from fastapi import Depends, HTTPException, status, Header
+from fastapi import Depends, HTTPException, status, Header, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -193,6 +193,53 @@ def extract_bearer_token(authorization: Optional[str] = Header(None)) -> Optiona
     if len(parts) == 2 and parts[0].lower() == "bearer":
         return parts[1]
     return None
+
+def extract_token_header_or_query(
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+) -> Optional[str]:
+    """
+    Extracts the token from the Authorization header, falling back to a `token`
+    query parameter.
+
+    The query fallback exists for file downloads only: browsers cannot attach an
+    Authorization header to `<img src>`, `<embed>` or a plain link, so without it
+    the dashboard could not display attachments at all. Keep it off the regular
+    JSON endpoints — a token in the query string ends up in proxy logs and in the
+    Referer header.
+    """
+    return extract_bearer_token(authorization) or token
+
+
+def get_upload_subject(
+    token: Optional[str] = Depends(extract_token_header_or_query),
+    db: Session = Depends(get_db),
+) -> Optional[Dict[str, Any]]:
+    """
+    Authenticates a file download. Accepts the token from the header or the query.
+
+    The bucket is private, so this endpoint is the only way to obtain a working
+    link — without a check here the server would happily sign one for anybody who
+    knows the file name. Can be switched off via UPLOADS_REQUIRE_AUTH while the
+    clients are being updated.
+    """
+    if not settings.UPLOADS_REQUIRE_AUTH:
+        return None
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Не авторизован"
+        )
+
+    resolved = resolve_token(db, token)
+    if not resolved:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Невалидный или просроченный токен"
+        )
+    return resolved
+
 
 def get_current_subject(
     token: Optional[str] = Depends(extract_bearer_token),

@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     B2_PUBLIC_BASE_URL: str = ""
     B2_URL_TTL: int = 3600
 
+    # Require a token to download an upload. The bucket is private, so this
+    # endpoint is the only source of working links — leaving it open would let
+    # anyone who knows a file name have one signed for them. Set to false only
+    # while the dashboard and the mobile app are being updated to send a token.
+    UPLOADS_REQUIRE_AUTH: bool = True
+
     # Legacy accounts may still store plaintext passwords migrated from PHP.
     # When enabled, a plaintext match transparently upgrades to bcrypt. Disable
     # once all accounts have been re-hashed.

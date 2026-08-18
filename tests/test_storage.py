@@ -91,22 +91,55 @@ def test_region_derived_from_endpoint(monkeypatch):
 class TestServeUploads:
     """Историческая ссылка /api/uploads/{kind}/{name} должна вести в бакет."""
 
-    def test_redirects_to_bucket(self, client, b2):
-        response = client.get("/api/uploads/lkw/remote.jpg", follow_redirects=False)
+    def test_redirects_to_bucket(self, admin_client, b2):
+        response = admin_client.get("/api/uploads/lkw/remote.jpg", follow_redirects=False)
         assert response.status_code == 307
         assert "portus-test/lkw/remote.jpg" in response.headers["location"]
 
-    def test_v1_prefix_also_works(self, client, b2):
-        response = client.get("/api/v1/uploads/lkw/remote.jpg", follow_redirects=False)
+    def test_v1_prefix_also_works(self, admin_client, b2):
+        response = admin_client.get("/api/v1/uploads/lkw/remote.jpg", follow_redirects=False)
         assert response.status_code == 307
 
-    def test_rejects_path_traversal(self, client, b2):
-        response = client.get("/api/uploads/lkw/..%2F..%2Fetc%2Fpasswd")
+    def test_rejects_path_traversal(self, admin_client, b2):
+        response = admin_client.get("/api/uploads/lkw/..%2F..%2Fetc%2Fpasswd")
         assert response.status_code == 404
 
-    def test_rejects_unknown_kind(self, client, b2):
-        response = client.get("/api/uploads/secrets/x.jpg")
+    def test_rejects_unknown_kind(self, admin_client, b2):
+        response = admin_client.get("/api/uploads/secrets/x.jpg")
         assert response.status_code == 404
+
+
+class TestServeUploadsAuth:
+    """Бакет приватный, значит роут — единственный источник рабочих ссылок."""
+
+    def test_anonymous_is_rejected(self, client, b2):
+        # Без токена сервер не должен даже подписывать ссылку.
+        response = client.get("/api/uploads/lkw/secret.jpg", follow_redirects=False)
+        assert response.status_code == 401
+
+    def test_query_token_is_accepted(self, client, db_session, admin_user, b2):
+        # `<img src>` не умеет слать заголовок Authorization — только так
+        # админка может показывать вложения.
+        from app.core.security import issue_token
+
+        token = issue_token(db_session, subject_type="user", subject_id=admin_user.id)
+        response = client.get(f"/api/uploads/lkw/a.jpg?token={token}", follow_redirects=False)
+        assert response.status_code == 307
+
+    def test_header_token_is_accepted(self, admin_client, b2):
+        response = admin_client.get("/api/uploads/lkw/a.jpg", follow_redirects=False)
+        assert response.status_code == 307
+
+    def test_invalid_token_is_rejected(self, client, b2):
+        response = client.get("/api/uploads/lkw/a.jpg?token=deadbeef", follow_redirects=False)
+        assert response.status_code == 401
+
+    def test_can_be_disabled_during_client_rollout(self, client, b2, monkeypatch):
+        from app.core.config import settings as cfg
+
+        monkeypatch.setattr(cfg, "UPLOADS_REQUIRE_AUTH", False)
+        response = client.get("/api/uploads/lkw/a.jpg", follow_redirects=False)
+        assert response.status_code == 307
 
 
 class TestUploadEndpoints:
