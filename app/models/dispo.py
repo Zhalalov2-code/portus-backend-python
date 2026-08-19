@@ -18,8 +18,6 @@ class DispoOrder(Base):
     pack_anzahl = Column(String(50), nullable=True)
     gewicht = Column(Numeric(10, 2), nullable=True)
     preis = Column(Numeric(12, 2), nullable=False, default=0)
-    gesamt = Column(Numeric(14, 2), server_default=FetchedValue(), server_onupdate=FetchedValue(), nullable=True)  # DB computed
-    eingang_rechnung = Column(Date, nullable=True)
     bemerkungen = Column(Text, nullable=True)
     highlighted = Column(SmallInteger, nullable=False, default=0)
     created_at = Column(DateTime, nullable=False, server_default=func.now())

@@ -17,7 +17,6 @@ class DispoOrderBase(BaseModel):
     pack_anzahl: Optional[str] = None
     gewicht: Optional[Decimal] = None
     preis: Decimal = Decimal("0")
-    eingang_rechnung: Optional[date] = None
     bemerkungen: Optional[str] = None
     highlighted: int = 0
 
@@ -38,13 +37,11 @@ class DispoOrderUpdate(BaseModel):
     pack_anzahl: Optional[str] = None
     gewicht: Optional[Decimal] = None
     preis: Optional[Decimal] = None
-    eingang_rechnung: Optional[date] = None
     bemerkungen: Optional[str] = None
     highlighted: Optional[int] = None
 
 class DispoOrderOut(DispoOrderBase):
     id: int
-    gesamt: Optional[Decimal] = None
     created_at: Optional[datetime] = None
     created_by: Optional[int] = None
     updated_at: Optional[datetime] = None
