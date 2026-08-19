@@ -1,5 +1,3 @@
-import pytest
-
 def test_get_notifications(admin_client, db_session):
     # The bell needs the unread badge count alongside the list, so the
     # response is {data: [...], unread_count: N}, not a bare list.

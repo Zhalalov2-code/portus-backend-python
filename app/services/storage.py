@@ -85,13 +85,6 @@ def _s3_client():
     return _client
 
 
-def reset_client() -> None:
-    """Сбросить закешированный клиент (нужно тестам и после смены настроек)."""
-    global _client
-    with _client_lock:
-        _client = None
-
-
 def _buffer_upload(source: BinaryIO, max_size: int) -> tempfile.SpooledTemporaryFile:
     """Прочитать загрузку кусками, оборвав её при превышении лимита.
 

@@ -42,7 +42,7 @@ new server-portus/
 │   │   └── cors.py                  # Настройка CORS
 │   ├── models/                      # SQLAlchemy ORM Модели
 │   ├── schemas/                     # Pydantic Валидация Схемы
-│   ├── services/                    # Expo Push & Redis Broadcaster
+│   ├── services/                    # Хранилище B2, Expo Push, Redis Broadcaster
 │   └── main.py                      # Точка входа приложения
 ├── .env.example
 ├── Dockerfile

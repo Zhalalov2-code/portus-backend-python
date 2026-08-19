@@ -1,4 +1,3 @@
-import pytest
 from app.models.fahrer import Fahrer
 
 def test_get_fahrers_unauthorized(client):

@@ -1,5 +1,3 @@
-import pytest
-
 def test_create_dispo_order(admin_client):
     response = admin_client.post("/api/v1/dispo/orders", json={
         "kunde": "Test Client",

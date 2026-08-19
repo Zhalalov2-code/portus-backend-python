@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import get_db, Base
-import app.models as _models  # Ensures all models are loaded for Base.metadata
+import app.models  # noqa: F401  (registers every model on Base.metadata)
 from app.main import app
 
 # Disable Redis rate limiter in Auth to use in-process fallback

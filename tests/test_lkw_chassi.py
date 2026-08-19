@@ -1,5 +1,3 @@
-import pytest
-
 def test_create_lkw(admin_client):
     response = admin_client.post("/api/v1/lkw", json={
         "lkw_nummer": "B-LKW-001",

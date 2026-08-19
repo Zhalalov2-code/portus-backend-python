@@ -1,4 +1,3 @@
-import pytest
 from app.models.user import User
 from app.models.fahrer import Fahrer
 from app.core.security import get_password_hash
