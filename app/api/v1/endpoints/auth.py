@@ -4,6 +4,8 @@ import time
 from collections import deque
 from typing import Any, Deque, Dict
 import redis as redis_sync
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 from fastapi import APIRouter, Depends, HTTPException, Request, status, Header
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -29,6 +31,8 @@ _LOGIN_LOCK = threading.Lock()
 _LOGIN_MAX_ATTEMPTS = 10
 _LOGIN_WINDOW_SECONDS = 60
 _LOGIN_SWEEP_THRESHOLD = 5000
+_REDIS_CONNECT_TIMEOUT_SECONDS = 0.25
+_REDIS_SOCKET_TIMEOUT_SECONDS = 0.25
 
 _redis_client = None
 _redis_disabled = False
@@ -42,8 +46,9 @@ def _get_rate_limit_redis():
             _redis_client = redis_sync.Redis(
                 host=settings.REDIS_HOST,
                 port=settings.REDIS_PORT,
-                socket_connect_timeout=2,
-                socket_timeout=2,
+                socket_connect_timeout=_REDIS_CONNECT_TIMEOUT_SECONDS,
+                socket_timeout=_REDIS_SOCKET_TIMEOUT_SECONDS,
+                retry=Retry(NoBackoff(), retries=0),
             )
         except Exception:
             _redis_disabled = True
@@ -70,6 +75,9 @@ def _check_login_rate_limit(key: str) -> None:
         except HTTPException:
             raise
         except Exception:
+            # Redis is an optional optimization for sharing limits between
+            # workers. Do not retry a dead endpoint on every login request.
+            _redis_disabled = True
             logger.debug("Redis rate limiter unavailable; using in-process fallback", exc_info=True)
 
     now = time.monotonic()

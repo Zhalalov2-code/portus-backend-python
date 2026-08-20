@@ -5,10 +5,39 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user, get_current_admin, get_password_hash, is_admin
 from app.models.user import User, UserModuleAccess
+from app.models.vacation import Vacation, VacationEntitlement
 from app.schemas.user import UserCreate, UserUpdate, UserOut, ACCESS_MODULES
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
+
+# Erstes Jahr, für das die Urlaubsverwaltung gepflegt wird (siehe
+# endpoints/vacations.py). Davor gibt es keine belastbaren Daten.
+VACATION_MODULE_START_YEAR = 2025
+
+
+def _freeze_entitlement_history(db: Session, user_id: int, old_days: int) -> None:
+    """
+    Hält den bisherigen Urlaubsanspruch für die abgeschlossenen Jahre fest.
+
+    `users.vacation_days_per_year` kennt nur den heutigen Stand. Ohne diesen
+    Schritt würde eine Anpassung rückwirkend auch den Übertrag vergangener
+    Jahre neu berechnen. Der neue Wert gilt ab dem laufenden Jahr.
+    """
+    from datetime import date
+
+    if not old_days:
+        return
+
+    for year in range(VACATION_MODULE_START_YEAR, date.today().year):
+        exists = (
+            db.query(VacationEntitlement)
+            .filter(VacationEntitlement.user_id == user_id, VacationEntitlement.year == year)
+            .first()
+        )
+        if not exists:
+            db.add(VacationEntitlement(user_id=user_id, year=year, days_per_year=old_days))
+
 
 def _modules_for(db: Session, user_ids: List[int]) -> dict:
     """
@@ -156,6 +185,9 @@ def update_user(
     if payload.department_id is not None:
         user.department_id = payload.department_id
     if payload.vacation_days_per_year is not None:
+        if payload.vacation_days_per_year != user.vacation_days_per_year:
+            # Vergangene Jahre behalten den alten Anspruch.
+            _freeze_entitlement_history(db, user.id, user.vacation_days_per_year)
         user.vacation_days_per_year = payload.vacation_days_per_year
 
     # Module grants are an admin-level setting, like role/department.
@@ -184,6 +216,22 @@ def delete_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
+
+    # Die Urlaubshistorie darf nicht mit dem Mitarbeiter verschwinden: für
+    # Kadrendaten gelten Aufbewahrungsfristen. Der Fremdschlüssel steht auf
+    # RESTRICT — hier fangen wir das ab, damit statt eines Datenbankfehlers
+    # eine verständliche Meldung zurückkommt.
+    vacation_count = db.query(Vacation).filter(Vacation.user_id == user_id).count()
+    if vacation_count:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Für diesen Mitarbeiter sind {vacation_count} Abwesenheiten erfasst. "
+                "Die Urlaubshistorie muss aufbewahrt werden — der Zugang kann "
+                "stattdessen deaktiviert werden."
+            ),
+        )
+
     db.delete(user)
     db.commit()
     broadcaster.publish_sync("users", entity_event("user", "deleted", id=user_id))

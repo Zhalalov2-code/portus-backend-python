@@ -49,10 +49,42 @@ class TaskUpdate(BaseModel):
     deadline_notified: Optional[int] = None
     overdue_notified: Optional[int] = None
 
+class TaskChecklistCreate(BaseModel):
+    title: str
+
+class TaskChecklistUpdate(BaseModel):
+    title: Optional[str] = None
+    is_completed: Optional[bool] = None
+
+class TaskChecklistOut(BaseModel):
+    id: int
+    task_id: int
+    title: str
+    is_completed: bool
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class TaskHistoryOut(BaseModel):
+    id: int
+    task_id: int
+    user_id: int
+    action: str
+    field: Optional[str] = None
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    created_at: Optional[datetime] = None
+    user_name: Optional[str] = None
+    user_lastname: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
 class TaskOut(TaskBase):
     id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     comments: Optional[List[TaskCommentOut]] = []
+    checklists: Optional[List[TaskChecklistOut]] = []
+    history: Optional[List[TaskHistoryOut]] = []
 
     model_config = ConfigDict(from_attributes=True)

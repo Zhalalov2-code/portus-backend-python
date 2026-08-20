@@ -1,6 +1,8 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, SmallInteger, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, SmallInteger, ForeignKey, Boolean
 from datetime import datetime
+from sqlalchemy.orm import relationship
 from app.core.database import Base
+
 class Task(Base):
     __tablename__ = "tasks"
 
@@ -27,3 +29,30 @@ class TaskComment(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     text = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    task = relationship("Task")
+
+class TaskChecklistItem(Base):
+    __tablename__ = "task_checklists"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    is_completed = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    task = relationship("Task")
+
+class TaskHistory(Base):
+    __tablename__ = "task_history"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    action = Column(String(50), nullable=False) # e.g. "created", "status_changed", "deadline_changed"
+    field = Column(String(50), nullable=True) # e.g. "status"
+    old_value = Column(Text, nullable=True)
+    new_value = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    task = relationship("Task")

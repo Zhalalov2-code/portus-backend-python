@@ -3,12 +3,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+import json
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.task import Task, TaskComment
+from app.models.task import Task, TaskComment, TaskChecklistItem, TaskHistory
 from app.models.user import User
-from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskCommentCreate, TaskCommentOut
+from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskCommentCreate, TaskCommentOut, TaskChecklistCreate, TaskChecklistUpdate, TaskChecklistOut, TaskHistoryOut
 from app.services.notifier import notify
 from app.services.redis_broadcaster import broadcaster, entity_event
 
@@ -17,31 +18,66 @@ router = APIRouter()
 def _task_event(action: str, task_id: int, **extra) -> dict:
     return entity_event("task", action, task_id=task_id, **extra)
 
-def _attach_comments(db: Session, tasks: List[Task]) -> None:
+def _attach_relations(db: Session, tasks: List[Task]) -> None:
     """
-    Load comments for all given tasks in one query (with author names) instead
-    of one query per task.
+    Load comments, checklists, and history for all given tasks in bulk.
     """
     if not tasks:
         return
 
+    task_ids = [t.id for t in tasks]
+
+    # Comments
     rows = (
         db.query(TaskComment, User.name, User.lastname)
         .outerjoin(User, User.id == TaskComment.user_id)
-        .filter(TaskComment.task_id.in_([t.id for t in tasks]))
+        .filter(TaskComment.task_id.in_(task_ids))
         .order_by(TaskComment.created_at)
         .all()
     )
-
-    by_task = {}
+    comments_by_task = {}
     for comment, user_name, user_lastname in rows:
         out = TaskCommentOut.model_validate(comment)
         out.user_name = user_name
         out.user_lastname = user_lastname
-        by_task.setdefault(comment.task_id, []).append(out)
+        comments_by_task.setdefault(comment.task_id, []).append(out)
+
+    # Checklists
+    checklists_by_task = {}
+    try:
+        cl_rows = (
+            db.query(TaskChecklistItem)
+            .filter(TaskChecklistItem.task_id.in_(task_ids))
+            .order_by(TaskChecklistItem.id)
+            .all()
+        )
+        for cl in cl_rows:
+            checklists_by_task.setdefault(cl.task_id, []).append(TaskChecklistOut.model_validate(cl))
+    except Exception as e:
+        pass # Migration not run yet
+
+    # History
+    history_by_task = {}
+    try:
+        hist_rows = (
+            db.query(TaskHistory, User.name, User.lastname)
+            .outerjoin(User, User.id == TaskHistory.user_id)
+            .filter(TaskHistory.task_id.in_(task_ids))
+            .order_by(TaskHistory.created_at.desc())
+            .all()
+        )
+        for hist, user_name, user_lastname in hist_rows:
+            out = TaskHistoryOut.model_validate(hist)
+            out.user_name = user_name
+            out.user_lastname = user_lastname
+            history_by_task.setdefault(hist.task_id, []).append(out)
+    except Exception as e:
+        pass # Migration not run yet
 
     for task in tasks:
-        task.comments = by_task.get(task.id, [])
+        task.comments = comments_by_task.get(task.id, [])
+        task.checklists = checklists_by_task.get(task.id, [])
+        task.history = history_by_task.get(task.id, [])
 
 @router.get("/tasks", response_model=List[TaskOut], tags=["Tasks"])
 def get_all_tasks(
@@ -67,6 +103,15 @@ def get_all_tasks(
     filter. Use `creator_id` to filter by author.
     """
     query = db.query(Task)
+    
+    # ---------------------------------------------------------
+    # RESTRICT VISIBILITY AT THE DATABASE LEVEL
+    # ---------------------------------------------------------
+    user_role = current_user.get("role", "").lower()
+    if user_role != "admin":
+        user_id = current_user.get("id")
+        # Сотрудники видят только свои задачи (назначенные им или созданные ими)
+        query = query.filter(or_(Task.assignee_id == user_id, Task.creator_id == user_id))
 
     if creator_id is not None:
         query = query.filter(Task.creator_id == creator_id)
@@ -101,7 +146,7 @@ def get_all_tasks(
     if limit is not None:
         query = query.limit(limit)
     tasks = query.offset(offset).all()
-    _attach_comments(db, tasks)
+    _attach_relations(db, tasks)
     return tasks
 
 @router.get("/tasks/{task_id}", response_model=TaskOut, tags=["Tasks"])
@@ -116,7 +161,13 @@ def get_task_by_id(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
-    _attach_comments(db, [task])
+
+    user_role = current_user.get("role", "").lower()
+    user_id = current_user.get("id")
+    if user_role != "admin" and task.assignee_id != user_id and task.creator_id != user_id:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+    _attach_relations(db, [task])
     return task
 
 @router.post("/tasks", response_model=TaskOut, status_code=201, tags=["Tasks"])
@@ -138,6 +189,19 @@ def create_task(
     db.commit()
     db.refresh(task)
     task.comments = []
+    task.checklists = []
+    task.history = []
+
+    try:
+        history = TaskHistory(
+            task_id=task.id,
+            user_id=current_user["id"],
+            action="created"
+        )
+        db.add(history)
+        db.commit()
+    except Exception:
+        db.rollback()
 
     notify(
         db, [task.assignee_id], exclude=current_user["id"], task_id=task.id,
@@ -168,11 +232,32 @@ def update_task(
     previous_status = task.status
     previous_assignee = task.assignee_id
 
+    changes_made = False
     for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(task, field, value)
-
-    db.commit()
-    db.refresh(task)
+        old_value = getattr(task, field)
+        if str(old_value) != str(value):
+            setattr(task, field, value)
+            try:
+                hist = TaskHistory(
+                    task_id=task.id,
+                    user_id=current_user["id"],
+                    action="updated",
+                    field=field,
+                    old_value=str(old_value) if old_value is not None else None,
+                    new_value=str(value) if value is not None else None
+                )
+                db.add(hist)
+            except Exception:
+                pass
+            changes_made = True
+    
+    if changes_made:
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            db.commit() # commit just the task changes without history if needed, though they are in the same session.
+        db.refresh(task)
 
     if task.assignee_id != previous_assignee:
         notify(
@@ -181,14 +266,22 @@ def update_task(
             message=f'Neue Aufgabe für Sie: "{task.title}"',
         )
     if task.status != previous_status:
-        # The people following the task want to know it moved — except whoever moved it.
-        notify(
-            db, [task.creator_id, task.assignee_id], exclude=current_user["id"], task_id=task.id,
-            type="task_status",
-            message=f'Status der Aufgabe "{task.title}" ist jetzt "{task.status}"',
-        )
+        # If moved to clarification, specifically notify creator
+        if task.status == 'clarification':
+            notify(
+                db, [task.creator_id], exclude=current_user["id"], task_id=task.id,
+                type="task_status",
+                message=f'Aufgabe "{task.title}" ist zur Überprüfung bereit',
+            )
+        else:
+            # The people following the task want to know it moved — except whoever moved it.
+            notify(
+                db, [task.creator_id, task.assignee_id], exclude=current_user["id"], task_id=task.id,
+                type="task_status",
+                message=f'Status der Aufgabe "{task.title}" ist jetzt "{task.status}"',
+            )
 
-    _attach_comments(db, [task])
+    _attach_relations(db, [task])
 
     # Broadcast update event
     background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", task.id, status=task.status))
@@ -246,3 +339,64 @@ def add_task_comment(
         message=f'Neuer Kommentar zur Aufgabe "{task.title}"',
     )
     return comment
+
+@router.post("/tasks/{task_id}/checklists", response_model=TaskChecklistOut, status_code=201, tags=["Tasks"])
+def add_task_checklist(
+    task_id: int,
+    payload: TaskChecklistCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    task = db.query(Task).filter(Task.id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+
+    item = TaskChecklistItem(task_id=task_id, title=payload.title)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
+    background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", task_id))
+    return item
+
+@router.put("/tasks/checklists/{item_id}", response_model=TaskChecklistOut, tags=["Tasks"])
+def update_task_checklist(
+    item_id: int,
+    payload: TaskChecklistUpdate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    item = db.query(TaskChecklistItem).filter(TaskChecklistItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Чек-лист не найден")
+
+    if payload.title is not None:
+        item.title = payload.title
+    if payload.is_completed is not None:
+        item.is_completed = payload.is_completed
+
+    db.commit()
+    db.refresh(item)
+
+    background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", item.task_id))
+    return item
+
+@router.delete("/tasks/checklists/{item_id}", tags=["Tasks"])
+def delete_task_checklist(
+    item_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
+    item = db.query(TaskChecklistItem).filter(TaskChecklistItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Чек-лист не найден")
+
+    task_id = item.task_id
+    db.delete(item)
+    db.commit()
+
+    background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", task_id))
+    return {"status": 200, "message": "Чек-лист удален"}

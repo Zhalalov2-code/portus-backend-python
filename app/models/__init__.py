@@ -3,7 +3,7 @@ from app.models.fahrer import Fahrer, FahrerRegAttempt
 from app.models.vehicle import Lkw, Chassi, VehicleHistory
 from app.models.task import Task, TaskComment
 from app.models.dispo import DispoOrder
-from app.models.vacation import Vacation
+from app.models.vacation import Vacation, VacationEntitlement
 from app.models.notification import Notification
 from app.models.token import AuthToken
 from app.models.inventory import InventoryUnit, InventoryCategory, InventoryItem, InventoryTransaction
