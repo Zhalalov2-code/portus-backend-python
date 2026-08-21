@@ -140,7 +140,7 @@ def test_teamleiter_kann_die_leitung_nicht_uebergehen(client, db_session, employ
 
 
 def test_leitung_kann_die_personalstufe_nicht_ueberspringen(
-    client, db_session, employee, manager_user
+    client, db_session, employee, manager_user, tl_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
@@ -277,6 +277,7 @@ def test_vorgeprüfter_antrag_zaehlt_noch_nicht_als_genommen(
     _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
 
+    _as(client, db_session, employee)
     summary = client.get(
         "/api/v1/vacations/summary", params={"user_id": employee.id, "year": 2026}
     ).json()
