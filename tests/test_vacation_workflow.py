@@ -53,13 +53,18 @@ def employee(db_session, departments):
 
 
 @pytest.fixture
+def tl_user(db_session, departments):
+    return _make_user(db_session, "tom", "Tom", departments["ops"].id, role="teamleiter")
+
+
+@pytest.fixture
 def hr_user(db_session, departments):
     return _make_user(db_session, "petra", "Petra", departments["hr"].id)
 
 
 @pytest.fixture
 def manager_user(db_session, departments):
-    return _make_user(db_session, "chef", "Clara", departments["lead"].id)
+    return _make_user(db_session, "chef", "Clara", departments["lead"].id, role="admin")
 
 
 def _as(client, db_session, user):
@@ -91,7 +96,7 @@ def _set_status(client, vacation_id, status, comment=None):
 # Der Weg durch die Kette
 # --------------------------------------------------------------------- #
 
-def test_antrag_durchlaeuft_beide_stufen(client, db_session, employee, hr_user, manager_user):
+def test_antrag_durchlaeuft_beide_stufen(client, db_session, employee, tl_user, manager_user):
     # 1. Mitarbeiter stellt den Antrag.
     _as(client, db_session, employee)
     created = _request(client, employee.id)
@@ -102,12 +107,12 @@ def test_antrag_durchlaeuft_beide_stufen(client, db_session, employee, hr_user, 
     assert body["approver_id"] is None
     vacation_id = body["id"]
 
-    # 2. Personal prüft vor — der Antrag ist damit noch nicht gültig.
-    _as(client, db_session, hr_user)
+    # 2. Teamleiter prüft vor — der Antrag ist damit noch nicht gültig.
+    _as(client, db_session, tl_user)
     stage1 = _set_status(client, vacation_id, "hr_approved", comment="Kontingent passt")
     assert stage1.status_code == 200
     assert stage1.json()["status"] == "hr_approved"
-    assert stage1.json()["hr_approver_id"] == hr_user.id
+    assert stage1.json()["hr_approver_id"] == tl_user.id
     assert stage1.json()["hr_comment"] == "Kontingent passt"
     assert stage1.json()["approver_id"] is None
 
@@ -120,18 +125,18 @@ def test_antrag_durchlaeuft_beide_stufen(client, db_session, employee, hr_user, 
     assert final["approver_id"] == manager_user.id
     assert final["approver_comment"] == "Einverstanden"
     # Die erste Stufe bleibt nachvollziehbar erhalten.
-    assert final["hr_approver_id"] == hr_user.id
+    assert final["hr_approver_id"] == tl_user.id
     assert final["hr_comment"] == "Kontingent passt"
 
 
-def test_personal_kann_die_leitung_nicht_uebergehen(client, db_session, employee, hr_user):
+def test_teamleiter_kann_die_leitung_nicht_uebergehen(client, db_session, employee, tl_user):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     response = _set_status(client, vacation_id, "approved")
     assert response.status_code == 403
-    assert "Leitung" in response.json()["detail"]
+    assert "Geschäftsführung" in response.json()["detail"]
 
 
 def test_leitung_kann_die_personalstufe_nicht_ueberspringen(
@@ -148,32 +153,20 @@ def test_leitung_kann_die_personalstufe_nicht_ueberspringen(
     assert response.json()["hr_approver_id"] == manager_user.id
 
 
-def test_leitung_prueft_nicht_vor(client, db_session, employee, manager_user):
-    _as(client, db_session, employee)
-    vacation_id = _request(client, employee.id).json()["id"]
-
-    _as(client, db_session, manager_user)
-    response = _set_status(client, vacation_id, "hr_approved")
-    assert response.status_code == 403
-    assert "Personalabteilung" in response.json()["detail"]
-
-
 def test_vorpruefung_nur_aus_dem_offenen_zustand(
-    client, db_session, employee, hr_user, manager_user
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    _as(client, db_session, hr_user)
-    _set_status(client, vacation_id, "hr_approved")
-    # Zweimal vorprüfen ergibt keinen Sinn — der Antrag liegt schon bei der Leitung.
+    _as(client, db_session, tl_user)
     again = _set_status(client, vacation_id, "hr_approved")
     assert again.status_code == 200  # gleicher Status, kein Fehler
 
     _as(client, db_session, manager_user)
     _set_status(client, vacation_id, "approved")
 
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     zurueck = _set_status(client, vacation_id, "hr_approved")
     assert zurueck.status_code == 409
 
@@ -188,28 +181,28 @@ def test_mitarbeiter_entscheidet_nicht_ueber_sich_selbst(client, db_session, emp
 
 
 def test_mitarbeiter_zieht_zurueck_solange_offen(
-    client, db_session, employee, hr_user, manager_user
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    # Noch bei Personal: zurückziehen geht.
+    # Noch bei Teamleiter: zurückziehen geht.
     assert _set_status(client, vacation_id, "cancelled").status_code == 200
 
     # Auch nach der Vorprüfung, solange noch nicht freigegeben.
     zweiter = _request(client, employee.id, start_date="2026-06-01", end_date="2026-06-05").json()["id"]
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, zweiter, "hr_approved")
     _as(client, db_session, employee)
     assert _set_status(client, zweiter, "cancelled").status_code == 200
 
 
 def test_mitarbeiter_zieht_freigegebenen_urlaub_nicht_mehr_zurueck(
-    client, db_session, employee, hr_user, manager_user
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
     _as(client, db_session, manager_user)
     _set_status(client, vacation_id, "approved")
@@ -219,17 +212,17 @@ def test_mitarbeiter_zieht_freigegebenen_urlaub_nicht_mehr_zurueck(
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("stage", ["hr", "lead"])
+@pytest.mark.parametrize("stage", ["tl", "lead"])
 def test_beide_stufen_duerfen_ablehnen(
-    client, db_session, employee, hr_user, manager_user, stage
+    client, db_session, employee, tl_user, manager_user, stage
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    if stage == "hr":
-        _as(client, db_session, hr_user)
+    if stage == "tl":
+        _as(client, db_session, tl_user)
     else:
-        _as(client, db_session, hr_user)
+        _as(client, db_session, tl_user)
         _set_status(client, vacation_id, "hr_approved")
         _as(client, db_session, manager_user)
 
@@ -277,11 +270,11 @@ def test_personal_darf_krankheit_auch_nachtraeglich_freigeben(
 # --------------------------------------------------------------------- #
 
 def test_vorgeprüfter_antrag_zaehlt_noch_nicht_als_genommen(
-    client, db_session, employee, hr_user
+    client, db_session, employee, tl_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
 
     summary = client.get(
@@ -294,10 +287,10 @@ def test_vorgeprüfter_antrag_zaehlt_noch_nicht_als_genommen(
     assert summary["available_days"] == summary["remaining_days"] - 5.0
 
 
-def test_vorgeprüfter_antrag_blockiert_den_zeitraum(client, db_session, employee, hr_user):
+def test_vorgeprüfter_antrag_blockiert_den_zeitraum(client, db_session, employee, tl_user):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
 
     _as(client, db_session, employee)

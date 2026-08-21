@@ -169,6 +169,17 @@ def employee(db_session, department):
         vacation_days_per_year=28,
     )
     db_session.add(user)
+    
+    tl = User(
+        username="tl",
+        password=get_password_hash("secret123"),
+        name="Tom",
+        lastname="Leiter",
+        role="teamleiter",
+        department_id=department.id,
+        vacation_days_per_year=28,
+    )
+    db_session.add(tl)
     db_session.commit()
     db_session.refresh(user)
     return user
