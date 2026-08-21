@@ -1,19 +1,37 @@
-from typing import List, Optional
 from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
-from app.core.security import get_current_subject, get_current_user, get_current_admin, is_admin
-from app.models.inventory import InventoryItem, InventoryTransaction, InventoryCategory, InventoryUnit
-from app.models.vehicle import Lkw, Chassi
+from app.core.security import (
+    get_current_admin,
+    get_current_subject,
+    get_current_user,
+    is_admin,
+)
+from app.models.inventory import (
+    InventoryCategory,
+    InventoryItem,
+    InventoryTransaction,
+    InventoryUnit,
+)
 from app.models.user import User
+from app.models.vehicle import Chassi, Lkw
 from app.schemas.inventory import (
-    InventoryItemCreate, InventoryItemUpdate, InventoryItemOut, ItemsPage,
+    AdjustRequest,
+    ConsumeRequest,
+    InventoryCategoryOut,
+    InventoryItemCreate,
     InventoryItemDetail,
-    ConsumeRequest, ReceiveRequest, AdjustRequest, InventoryTransactionOut,
-    InventoryCategoryOut, InventoryUnitOut, StockStatus
+    InventoryItemOut,
+    InventoryItemUpdate,
+    InventoryTransactionOut,
+    InventoryUnitOut,
+    ItemsPage,
+    ReceiveRequest,
+    StockStatus,
 )
 from app.services.redis_broadcaster import broadcaster, entity_event
 
@@ -46,14 +64,14 @@ def _resolve_vehicle(db: Session, vehicle_type: str, vehicle_id, vehicle_nummer)
         return row.id_lkw, row.lkw_nummer
     return row.id_chassi, row.chassi_nummer
 
-@router.get("/categories", response_model=List[InventoryCategoryOut], tags=["Inventory"])
+@router.get("/categories", response_model=list[InventoryCategoryOut], tags=["Inventory"])
 def get_inventory_categories(db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     """
     Get all inventory categories.
     """
     return db.query(InventoryCategory).filter(InventoryCategory.is_active == 1).order_by(InventoryCategory.sort_order).all()
 
-@router.get("/units", response_model=List[InventoryUnitOut], tags=["Inventory"])
+@router.get("/units", response_model=list[InventoryUnitOut], tags=["Inventory"])
 def get_inventory_units(db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     """
     Get all inventory units.
@@ -62,11 +80,11 @@ def get_inventory_units(db: Session = Depends(get_db), subject: dict = Depends(g
 
 @router.get("/items", response_model=ItemsPage, tags=["Inventory"])
 def get_inventory_items(
-    search: Optional[str] = None,
-    category_id: Optional[int] = None,
-    unit_id: Optional[int] = None,
-    stock_status: Optional[StockStatus] = None,
-    active: Optional[int] = Query(None, ge=0, le=1),
+    search: str | None = None,
+    category_id: int | None = None,
+    unit_id: int | None = None,
+    stock_status: StockStatus | None = None,
+    active: int | None = Query(None, ge=0, le=1),
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -359,17 +377,17 @@ def adjust_item(payload: AdjustRequest, db: Session = Depends(get_db), current_u
 
 def _query_transactions(
     db: Session,
-    type: Optional[str] = None,
-    item_id: Optional[int] = None,
-    user_id: Optional[int] = None,
-    vehicle_type: Optional[str] = None,
-    vehicle_id: Optional[int] = None,
-    category_id: Optional[int] = None,
-    date_from: Optional[date] = None,
-    date_to: Optional[date] = None,
+    type: str | None = None,
+    item_id: int | None = None,
+    user_id: int | None = None,
+    vehicle_type: str | None = None,
+    vehicle_id: int | None = None,
+    category_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: int = DEFAULT_LIMIT,
     offset: int = 0,
-) -> List[InventoryTransactionOut]:
+) -> list[InventoryTransactionOut]:
     """
     Shared ledger query used by the journal endpoint and the item detail view.
     Joined with item/unit/user so the journal can render names directly.
@@ -459,16 +477,16 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db), curre
 
     return {"status": 200, "message": "Операция удалена", "current_quantity": str(new_quantity)}
 
-@router.get("/transactions", response_model=List[InventoryTransactionOut], tags=["Inventory Transactions"])
+@router.get("/transactions", response_model=list[InventoryTransactionOut], tags=["Inventory Transactions"])
 def get_transactions(
-    type: Optional[str] = None,
-    item_id: Optional[int] = None,
-    user_id: Optional[int] = None,
-    vehicle_type: Optional[str] = None,
-    vehicle_id: Optional[int] = None,
-    category_id: Optional[int] = None,
-    date_from: Optional[date] = None,
-    date_to: Optional[date] = None,
+    type: str | None = None,
+    item_id: int | None = None,
+    user_id: int | None = None,
+    vehicle_type: str | None = None,
+    vehicle_id: int | None = None,
+    category_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),

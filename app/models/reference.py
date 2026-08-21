@@ -1,5 +1,8 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime
-from datetime import datetime
+from datetime import date, datetime
+
+from sqlalchemy import Date, DateTime, String
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.core.database import Base
 
 # created_at columns are NOT NULL with a DB-side DEFAULT current_timestamp().
@@ -8,20 +11,20 @@ from app.core.database import Base
 class Kunde(Base):
     __tablename__ = "kunden"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    name = Column(String(256), nullable=False)
-    created_at = Column(Date, nullable=False, default=datetime.utcnow)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[date] = mapped_column(Date, nullable=False, default=datetime.utcnow)
 
 class Dienstleistung(Base):
     __tablename__ = "dienstleistung"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    name = Column(String(256), nullable=False)
-    created_at = Column(Date, nullable=False, default=datetime.utcnow)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[date] = mapped_column(Date, nullable=False, default=datetime.utcnow)
 
 class Department(Base):
     __tablename__ = "departments"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    name = Column(String(150), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

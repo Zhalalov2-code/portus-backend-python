@@ -1,27 +1,43 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, Numeric, Text, SmallInteger, Enum, func, ForeignKey, FetchedValue
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.core.database import Base
+
 
 class DispoOrder(Base):
     __tablename__ = "dispo_orders"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    status = Column(Enum('in_bearbeitung', 'ausgedruckt', 'erledigt', 'teil_erledigt', 'abgerechnet', 'teil_abgerechnet', 'storno'), nullable=False, default="in_bearbeitung", index=True)
-    von = Column(Date, nullable=True, index=True)
-    bis = Column(Date, nullable=True)
-    kunde = Column(String(255), nullable=False, index=True)
-    dienstleistung = Column(String(100), nullable=True)
-    auftrag = Column(String(500), nullable=True)
-    pos_nr = Column(String(100), nullable=True)
-    cont_nummer = Column(String(100), nullable=True)
-    ware = Column(String(255), nullable=True)
-    anzahl = Column(Numeric(12, 3), nullable=False, default=0)
-    pack_anzahl = Column(String(50), nullable=True)
-    gewicht = Column(Numeric(10, 2), nullable=True)
-    preis = Column(Numeric(12, 2), nullable=False, default=0)
-    bemerkungen = Column(Text, nullable=True)
-    highlighted = Column(SmallInteger, nullable=False, default=0)
-    created_at = Column(DateTime, nullable=False, server_default=func.now())
-    created_by = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
-    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
-    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
+    status: Mapped[str] = mapped_column(Enum('in_bearbeitung', 'ausgedruckt', 'erledigt', 'teil_erledigt', 'abgerechnet', 'teil_abgerechnet', 'storno'), nullable=False, default="in_bearbeitung", index=True)
+    von: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    bis: Mapped[date | None] = mapped_column(Date, nullable=True)
+    kunde: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    dienstleistung: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    auftrag: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pos_nr: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    cont_nummer: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    ware: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    anzahl: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=0)
+    pack_anzahl: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    gewicht: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    preis: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    bemerkungen: Mapped[str | None] = mapped_column(Text, nullable=True)
+    highlighted: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 

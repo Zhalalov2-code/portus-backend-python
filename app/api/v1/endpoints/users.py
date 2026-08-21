@@ -1,12 +1,17 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user, get_current_admin, get_password_hash, is_admin
+from app.core.security import (
+    get_current_admin,
+    get_current_user,
+    get_password_hash,
+    is_admin,
+)
 from app.models.user import User, UserModuleAccess
 from app.models.vacation import Vacation, VacationEntitlement
-from app.schemas.user import UserCreate, UserUpdate, UserOut, ACCESS_MODULES
+from app.schemas.user import ACCESS_MODULES, UserCreate, UserOut, UserUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
@@ -39,7 +44,7 @@ def _freeze_entitlement_history(db: Session, user_id: int, old_days: int) -> Non
             db.add(VacationEntitlement(user_id=user_id, year=year, days_per_year=old_days))
 
 
-def _modules_for(db: Session, user_ids: List[int]) -> dict:
+def _modules_for(db: Session, user_ids: list[int]) -> dict:
     """
     Granted dashboard modules per user, in one query.
     """
@@ -50,7 +55,7 @@ def _modules_for(db: Session, user_ids: List[int]) -> dict:
         granted.setdefault(row.user_id, []).append(row.module)
     return granted
 
-def _set_modules(db: Session, user_id: int, modules: List[str]) -> None:
+def _set_modules(db: Session, user_id: int, modules: list[str]) -> None:
     """
     Replace a user's module grants. Unknown module names are ignored so a stale
     client can't blow up on the table's ENUM.
@@ -65,7 +70,7 @@ def _with_modules(db: Session, user: User) -> UserOut:
     out.modules = _modules_for(db, [user.id]).get(user.id, [])
     return out
 
-@router.get("/users", response_model=List[UserOut], tags=["Users"])
+@router.get("/users", response_model=list[UserOut], tags=["Users"])
 def get_users(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)

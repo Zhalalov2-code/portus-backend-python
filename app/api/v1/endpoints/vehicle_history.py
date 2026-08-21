@@ -1,12 +1,12 @@
-from typing import List, Optional
+from datetime import datetime
+
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject
 from app.models.vehicle import VehicleHistory
-from pydantic import BaseModel, ConfigDict
-from datetime import datetime
 
 router = APIRouter()
 
@@ -17,15 +17,15 @@ class VehicleHistoryOut(BaseModel):
     id_fahrer: int
     fahrer_name: str
     started_at: datetime
-    ended_at: Optional[datetime] = None
+    ended_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
-@router.get("", response_model=List[VehicleHistoryOut], tags=["Vehicle History"])
+@router.get("", response_model=list[VehicleHistoryOut], tags=["Vehicle History"])
 def get_vehicle_history(
-    vehicle_type: Optional[str] = None,
-    vehicle_nummer: Optional[str] = None,
-    id_fahrer: Optional[int] = None,
+    vehicle_type: str | None = None,
+    vehicle_nummer: str | None = None,
+    id_fahrer: int | None = None,
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)
 ):

@@ -1,4 +1,5 @@
 import logging
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -7,9 +8,9 @@ logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler()
 
 def start_scheduler():
+    from app.worker.jobs.cleanup import cleanup_old_vacations, cleanup_tokens
     from app.worker.jobs.task_deadlines import check_task_deadlines
     from app.worker.jobs.vehicle_tuv import check_tuv_reminders
-    from app.worker.jobs.cleanup import cleanup_tokens, cleanup_old_vacations
     
     # 1. Check deadlines every 15 minutes
     scheduler.add_job(

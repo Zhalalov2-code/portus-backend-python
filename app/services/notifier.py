@@ -5,7 +5,7 @@ The `notifications` table only has a `user_id`, so these are for staff. Drivers
 are reached through Expo push instead (see `expo_push`).
 """
 import logging
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
@@ -16,13 +16,13 @@ logger = logging.getLogger("app.services.notifier")
 
 def notify(
     db: Session,
-    recipients: Iterable[Optional[int]],
+    recipients: Iterable[int | None],
     *,
     type: str,
     message: str,
-    task_id: Optional[int] = None,
-    vacation_id: Optional[int] = None,
-    exclude: Optional[int] = None,
+    task_id: int | None = None,
+    vacation_id: int | None = None,
+    exclude: int | None = None,
 ) -> int:
     """
     Store a notification for each recipient and tell the clients to refresh.

@@ -1,18 +1,19 @@
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Depends
-from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
-from sqlalchemy import text
 
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.api.v1.endpoints.files import serve_upload
+from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.cors import setup_cors
 from app.core.database import get_db
-from app.api.v1.router import api_router
-from app.api.v1.endpoints.files import serve_upload
 from app.services import storage
 from app.services.redis_broadcaster import broadcaster
-from app.worker.scheduler import start_scheduler, shutdown_scheduler
+from app.worker.scheduler import shutdown_scheduler, start_scheduler
 
 # Setup logging
 logging.basicConfig(

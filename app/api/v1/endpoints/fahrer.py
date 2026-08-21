@@ -1,23 +1,99 @@
 import secrets
-from datetime import datetime, timedelta
-from typing import List
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-from sqlalchemy import text
 from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_subject, get_current_user, get_password_hash, verify_password
+from app.core.security import (
+    get_current_subject,
+    get_current_user,
+    get_password_hash,
+    verify_password,
+)
 from app.models.fahrer import Fahrer, FahrerRegAttempt
-from app.schemas.fahrer import FahrerCreate, FahrerUpdate, FahrerOut, ChangePasswordRequest
+from app.models.vehicle import VehicleHistory
+from app.schemas.fahrer import (
+    ChangePasswordRequest,
+    FahrerCreate,
+    FahrerOut,
+    FahrerUpdate,
+)
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 # Driver codes look like "DR-9DF099": the prefix plus 6 uppercase hex chars,
 # matching the format the codes were originally backfilled with.
 DRIVER_CODE_PREFIX = "DR-"
 DRIVER_CODE_LENGTH = 6
+
+def write_vehicle_history(db: Session, vehicle_type: str, vehicle_nummer: str, id_fahrer: int, fahrer_name: str):
+    active = (
+        db.query(VehicleHistory)
+        .filter(VehicleHistory.vehicle_type == vehicle_type)
+        .filter(VehicleHistory.vehicle_nummer == vehicle_nummer)
+        .filter(VehicleHistory.ended_at.is_(None))
+        .order_by(VehicleHistory.started_at.desc())
+        .first()
+    )
+
+    if active:
+        active.ended_at = utcnow()
+
+    history_row = VehicleHistory(
+        vehicle_type=vehicle_type,
+        vehicle_nummer=vehicle_nummer,
+        id_fahrer=id_fahrer,
+        fahrer_name=fahrer_name,
+        started_at=utcnow(),
+        ended_at=None,
+    )
+
+    db.add(history_row)
+    db.commit()
+    db.refresh(history_row)
+
+    return history_row
+
+
+def detach_vehicle(db: Session, fahrer_id: int, vehicle_type: str):
+    fahrer = db.query(Fahrer).filter(Fahrer.id_fahrer == fahrer_id).first()
+
+    if not fahrer:
+        return
+
+    vehicle_nummer = getattr(fahrer, 'lkw' if vehicle_type == 'lkw' else 'chassi')
+    vehicle_nummer = str(vehicle_nummer) if vehicle_nummer is not None else ""
+
+    if not vehicle_nummer:
+        return
+
+    if vehicle_type == 'lkw':
+        fahrer.lkw = ''
+    else:
+        fahrer.chassi = ''
+
+    db.commit()
+
+    active = (
+        db.query(VehicleHistory)
+        .filter(VehicleHistory.vehicle_type == vehicle_type)
+        .filter(VehicleHistory.vehicle_nummer == vehicle_nummer)
+        .filter(VehicleHistory.ended_at.is_(None))
+        .order_by(VehicleHistory.started_at.desc())
+        .first()
+    )
+
+    if active:
+        active.ended_at = utcnow()
+        db.commit()
 
 def generate_driver_code(db: Session) -> str:
     """
@@ -34,7 +110,7 @@ def generate_driver_code(db: Session) -> str:
 class PushTokenPayload(BaseModel):
     push_token: str
 
-@router.get("/fahrer", response_model=List[FahrerOut], tags=["Fahrer"])
+@router.get("/fahrer", response_model=list[FahrerOut], tags=["Fahrer"])
 def get_all_fahrer(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
@@ -87,7 +163,7 @@ def create_fahrer(
     # Rate limiting check: max 5 attempts per hour per IP
     recent_attempts = db.execute(
         text("SELECT COUNT(*) FROM fahrer_reg_attempts WHERE ip = :ip AND created_at > :cutoff"),
-        {"ip": client_ip, "cutoff": datetime.now() - timedelta(hours=1)}
+        {"ip": client_ip, "cutoff": utcnow() - timedelta(hours=1)}
     ).scalar()
 
     if recent_attempts and recent_attempts >= 5:
@@ -124,10 +200,6 @@ def update_fahrer(
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)
 ):
-    """
-    Update driver details. Staff may update any driver; a driver may only
-    update their own record.
-    """
     is_staff = subject.get("type") == "user"
     is_self = subject.get("type") == "fahrer" and subject.get("data", {}).get("id_fahrer") == fahrer_id
     if not is_staff and not is_self:
@@ -137,8 +209,10 @@ def update_fahrer(
     if not fahrer:
         raise HTTPException(status_code=404, detail="Водитель не найден")
 
-    # driver_code is assigned by the server at creation and is never editable,
-    # so it is deliberately ignored here even if a client sends it.
+    old_lkw = str(fahrer.lkw) if fahrer.lkw is not None else ""
+    old_chassi = str(fahrer.chassi) if fahrer.chassi is not None else ""
+    history_events: list[dict] = []
+
     if payload.name is not None:
         fahrer.name = payload.name
     if payload.lastname is not None:
@@ -147,17 +221,137 @@ def update_fahrer(
         fahrer.phone = payload.phone
     if payload.password:
         fahrer.password = get_password_hash(payload.password)
-    if payload.lkw is not None:
-        fahrer.lkw = payload.lkw
-    if payload.chassi is not None:
-        fahrer.chassi = payload.chassi
     if payload.push_token is not None:
         fahrer.push_token = payload.push_token
     if payload.terms is not None:
         fahrer.terms = payload.terms
 
+    if payload.lkw is not None:
+        new_lkw = str(payload.lkw)
+
+        if new_lkw == "":
+            if old_lkw:
+                active = (
+                    db.query(VehicleHistory)
+                    .filter(VehicleHistory.vehicle_type == "lkw")
+                    .filter(VehicleHistory.vehicle_nummer == old_lkw)
+                    .filter(VehicleHistory.id_fahrer == fahrer_id)
+                    .filter(VehicleHistory.ended_at.is_(None))
+                    .order_by(VehicleHistory.started_at.desc())
+                    .first()
+                )
+                if active:
+                    active.ended_at = utcnow()
+                history_events.append(
+                    entity_event(
+                        "vehicle_history",
+                        "detached",
+                        vehicle_type="lkw",
+                        vehicle_nummer=old_lkw,
+                        id_fahrer=fahrer_id,
+                    )
+                )
+            fahrer.lkw = ""
+        elif old_lkw != new_lkw:
+            active = (
+                db.query(VehicleHistory)
+                .filter(VehicleHistory.vehicle_type == "lkw")
+                .filter(VehicleHistory.vehicle_nummer == old_lkw)
+                .filter(VehicleHistory.id_fahrer == fahrer_id)
+                .filter(VehicleHistory.ended_at.is_(None))
+                .order_by(VehicleHistory.started_at.desc())
+                .first()
+            )
+            if active:
+                active.ended_at = utcnow()
+
+            new_history = VehicleHistory(
+                vehicle_type="lkw",
+                vehicle_nummer=new_lkw,
+                id_fahrer=fahrer_id,
+                fahrer_name=f"{fahrer.name} {fahrer.lastname}".strip(),
+                started_at=utcnow(),
+                ended_at=None,
+            )
+            db.add(new_history)
+            history_events.append(
+                entity_event(
+                    "vehicle_history",
+                    "attached" if not old_lkw else "changed",
+                    vehicle_type="lkw",
+                    old_vehicle_nummer=old_lkw or None,
+                    vehicle_nummer=new_lkw,
+                    id_fahrer=fahrer_id,
+                )
+            )
+
+        fahrer.lkw = new_lkw
+
+    if payload.chassi is not None:
+        new_chassi = str(payload.chassi)
+
+        if new_chassi == "":
+            if old_chassi:
+                active = (
+                    db.query(VehicleHistory)
+                    .filter(VehicleHistory.vehicle_type == "chassi")
+                    .filter(VehicleHistory.vehicle_nummer == old_chassi)
+                    .filter(VehicleHistory.id_fahrer == fahrer_id)
+                    .filter(VehicleHistory.ended_at.is_(None))
+                    .order_by(VehicleHistory.started_at.desc())
+                    .first()
+                )
+                if active:
+                    active.ended_at = utcnow()
+                history_events.append(
+                    entity_event(
+                        "vehicle_history",
+                        "detached",
+                        vehicle_type="chassi",
+                        vehicle_nummer=old_chassi,
+                        id_fahrer=fahrer_id,
+                    )
+                )
+            fahrer.chassi = ""
+        elif old_chassi != new_chassi:
+            active = (
+                db.query(VehicleHistory)
+                .filter(VehicleHistory.vehicle_type == "chassi")
+                .filter(VehicleHistory.vehicle_nummer == old_chassi)
+                .filter(VehicleHistory.id_fahrer == fahrer_id)
+                .filter(VehicleHistory.ended_at.is_(None))
+                .order_by(VehicleHistory.started_at.desc())
+                .first()
+            )
+            if active:
+                active.ended_at = utcnow()
+
+            new_history = VehicleHistory(
+                vehicle_type="chassi",
+                vehicle_nummer=new_chassi,
+                id_fahrer=fahrer_id,
+                fahrer_name=f"{fahrer.name} {fahrer.lastname}".strip(),
+                started_at=utcnow(),
+                ended_at=None,
+            )
+            db.add(new_history)
+            history_events.append(
+                entity_event(
+                    "vehicle_history",
+                    "attached" if not old_chassi else "changed",
+                    vehicle_type="chassi",
+                    old_vehicle_nummer=old_chassi or None,
+                    vehicle_nummer=new_chassi,
+                    id_fahrer=fahrer_id,
+                )
+            )
+
+        fahrer.chassi = new_chassi
+
     db.commit()
     db.refresh(fahrer)
+    for history_event in history_events:
+        broadcaster.publish_sync("vehicle_history", history_event)
     broadcaster.publish_sync("fahrer", entity_event("fahrer", "updated", id_fahrer=fahrer.id_fahrer))
     return fahrer
 

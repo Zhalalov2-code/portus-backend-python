@@ -1,5 +1,5 @@
 from datetime import date
-from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -7,22 +7,22 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.dispo import DispoOrder
-from app.schemas.dispo import DispoOrderCreate, DispoOrderUpdate, DispoOrderOut
+from app.schemas.dispo import DispoOrderCreate, DispoOrderOut, DispoOrderUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
 
-@router.get("/dispo/orders", response_model=List[DispoOrderOut], tags=["Dispo"])
+@router.get("/dispo/orders", response_model=list[DispoOrderOut], tags=["Dispo"])
 def get_all_dispo_orders(
-    status: Optional[str] = None,
-    tab: Optional[str] = None,
-    kunde: Optional[str] = None,
-    dienstleistung: Optional[str] = None,
-    search: Optional[str] = None,
-    von_from: Optional[date] = None,
-    von_to: Optional[date] = None,
-    highlighted: Optional[int] = Query(None, ge=0, le=1),
-    limit: Optional[int] = Query(None, ge=1, le=5000),
+    status: str | None = None,
+    tab: str | None = None,
+    kunde: str | None = None,
+    dienstleistung: str | None = None,
+    search: str | None = None,
+    von_from: date | None = None,
+    von_to: date | None = None,
+    highlighted: int | None = Query(None, ge=0, le=1),
+    limit: int | None = Query(None, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)

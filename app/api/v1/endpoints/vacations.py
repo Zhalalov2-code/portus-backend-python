@@ -1,6 +1,6 @@
 import logging
-from typing import List, Optional
-from datetime import date, datetime
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -18,20 +18,20 @@ from app.schemas.vacation import (
 router = APIRouter()
 logger = logging.getLogger("app.api.vacations")
 
-@router.get("/holidays", response_model=List[Holiday], tags=["Vacations"])
+@router.get("/holidays", response_model=list[Holiday], tags=["Vacations"])
 def get_holidays(
-    year: Optional[int] = Query(None),
+    year: int | None = Query(None),
     state: str = Query("HH", description="Bundesland als Kfz-Kürzel, z. B. HH"),
     current_user: dict = Depends(get_current_user),
 ):
     return []
 
-@router.get("", response_model=List[VacationOut], tags=["Vacations"])
+@router.get("", response_model=list[VacationOut], tags=["Vacations"])
 def get_vacations(
-    user_id: Optional[int] = Query(None),
-    department_id: Optional[int] = Query(None),
-    status: Optional[str] = Query(None),
-    year: Optional[int] = Query(None),
+    user_id: int | None = Query(None),
+    department_id: int | None = Query(None),
+    status: str | None = Query(None),
+    year: int | None = Query(None),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
 ):
@@ -39,8 +39,8 @@ def get_vacations(
 
 @router.get("/summary", response_model=VacationSummary, tags=["Vacations"])
 def get_my_summary(
-    user_id: Optional[int] = Query(None),
-    year: Optional[int] = Query(None),
+    user_id: int | None = Query(None),
+    year: int | None = Query(None),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
 ):

@@ -1,6 +1,7 @@
-from typing import Optional
 from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
+
 
 class ReferenceBase(BaseModel):
     name: str
@@ -18,10 +19,10 @@ class ReferenceOut(ReferenceBase):
 class DetachLocationOut(BaseModel):
     id_message: int
     id_chassi: int
-    chassi_nummer: Optional[str] = None
+    chassi_nummer: str | None = None
     latitude: float
     longitude: float
-    address: Optional[str] = None
-    text: Optional[str] = None
-    type_sender: Optional[str] = None
+    address: str | None = None
+    text: str | None = None
+    type_sender: str | None = None
     created_at: datetime

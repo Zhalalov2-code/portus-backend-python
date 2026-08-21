@@ -1,10 +1,11 @@
-from typing import Optional
 from datetime import date, datetime, timezone
+
 from pydantic import BaseModel, ConfigDict, field_serializer
+
 
 class VacationBase(BaseModel):
     user_id: int
-    department_id: Optional[int] = None
+    department_id: int | None = None
     type: str = "vacation"
     start_date: date
     end_date: date
@@ -12,7 +13,7 @@ class VacationBase(BaseModel):
     days_count: float
     half_day_start: bool = False
     half_day_end: bool = False
-    reason: Optional[str] = None
+    reason: str | None = None
 
 class VacationCreate(BaseModel):
     user_id: int
@@ -21,20 +22,20 @@ class VacationCreate(BaseModel):
     end_date: date
     half_day_start: bool = False
     half_day_end: bool = False
-    reason: Optional[str] = None
-    substitute_id: Optional[int] = None
+    reason: str | None = None
+    substitute_id: int | None = None
     # Nur HR darf einen abweichenden Status setzen; für alle anderen wird der
     # Antrag unabhängig davon als "pending" angelegt.
-    status: Optional[str] = None
+    status: str | None = None
 
 class VacationUpdate(BaseModel):
-    type: Optional[str] = None
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
-    half_day_start: Optional[bool] = None
-    half_day_end: Optional[bool] = None
-    reason: Optional[str] = None
-    substitute_id: Optional[int] = None
+    type: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    half_day_start: bool | None = None
+    half_day_end: bool | None = None
+    reason: str | None = None
+    substitute_id: int | None = None
 
 class VacationStatusUpdate(BaseModel):
     """
@@ -45,40 +46,40 @@ class VacationStatusUpdate(BaseModel):
     gerade handelt.
     """
     status: str
-    approver_comment: Optional[str] = None
+    approver_comment: str | None = None
 
 class VacationOut(VacationBase):
     id: int
     status: str
 
     # Stufe 1: Personalabteilung.
-    hr_approver_id: Optional[int] = None
-    hr_approved_at: Optional[datetime] = None
-    hr_comment: Optional[str] = None
+    hr_approver_id: int | None = None
+    hr_approved_at: datetime | None = None
+    hr_comment: str | None = None
 
     # Stufe 2: Leitung.
-    approver_id: Optional[int] = None
-    approver_comment: Optional[str] = None
-    approved_at: Optional[datetime] = None
+    approver_id: int | None = None
+    approver_comment: str | None = None
+    approved_at: datetime | None = None
 
-    substitute_id: Optional[int] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    substitute_id: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     # Names are joined in so the table can render them without extra lookups.
-    user_name: Optional[str] = None
-    user_lastname: Optional[str] = None
-    hr_approver_name: Optional[str] = None
-    hr_approver_lastname: Optional[str] = None
-    approver_name: Optional[str] = None
-    approver_lastname: Optional[str] = None
-    substitute_name: Optional[str] = None
-    substitute_lastname: Optional[str] = None
+    user_name: str | None = None
+    user_lastname: str | None = None
+    hr_approver_name: str | None = None
+    hr_approver_lastname: str | None = None
+    approver_name: str | None = None
+    approver_lastname: str | None = None
+    substitute_name: str | None = None
+    substitute_lastname: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
     @field_serializer("created_at", "updated_at", "hr_approved_at", "approved_at")
-    def _utc_marker(self, value: Optional[datetime]) -> Optional[str]:
+    def _utc_marker(self, value: datetime | None) -> str | None:
         """
         Zeitstempel als UTC kennzeichnen.
 
@@ -94,9 +95,9 @@ class VacationOut(VacationBase):
 
 class VacationSummary(BaseModel):
     user_id: int
-    user_name: Optional[str] = None
-    user_lastname: Optional[str] = None
-    department_id: Optional[int] = None
+    user_name: str | None = None
+    user_lastname: str | None = None
+    department_id: int | None = None
     year: int
     base_days: int
 
@@ -105,8 +106,8 @@ class VacationSummary(BaseModel):
     # … und der Teil, der zum Stichtag verfallen ist.
     carryover_expired_days: float = 0.0
     # Stichtag, an dem der Übertrag verfällt (YYYY-MM-DD).
-    carryover_deadline: Optional[date] = None
-    carryover_from_year: Optional[int] = None
+    carryover_deadline: date | None = None
+    carryover_from_year: int | None = None
 
     total_days: float
     used_days: float

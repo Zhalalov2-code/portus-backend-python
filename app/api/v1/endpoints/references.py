@@ -1,15 +1,20 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
-from app.models.reference import Kunde, Dienstleistung, Department
-from app.schemas.reference import ReferenceCreate, ReferenceUpdate, ReferenceOut, DetachLocationOut
-from app.models.vehicle_message import MessageChassi
-from app.models.vehicle import Chassi
 from app.models.fahrer import Fahrer
-from sqlalchemy import func
+from app.models.reference import Department, Dienstleistung, Kunde
+from app.models.vehicle import Chassi
+from app.models.vehicle_message import MessageChassi
+from app.schemas.reference import (
+    DetachLocationOut,
+    ReferenceCreate,
+    ReferenceOut,
+    ReferenceUpdate,
+)
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
@@ -32,7 +37,7 @@ REALTIME_ENTITY = {
 def _entity_for(entity_type: str) -> str:
     return REALTIME_ENTITY.get(entity_type, entity_type)
 
-@router.get("/detach_locations", response_model=List[DetachLocationOut], tags=["References"])
+@router.get("/detach_locations", response_model=list[DetachLocationOut], tags=["References"])
 def get_detach_locations(db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     # Подзапрос: находим последний id_message для каждого прицепа при отцепке
     subquery = db.query(
@@ -76,7 +81,7 @@ def get_detach_locations(db: Session = Depends(get_db), subject: dict = Depends(
     
     return query.all()
 
-@router.get("/{entity_type}", response_model=List[ReferenceOut], tags=["References"])
+@router.get("/{entity_type}", response_model=list[ReferenceOut], tags=["References"])
 def get_references(entity_type: str, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     if entity_type not in MODELS_MAP:
         raise HTTPException(status_code=404, detail="Entity type not found")

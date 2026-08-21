@@ -1,6 +1,7 @@
-from typing import List, Literal, Optional
-from datetime import datetime, date
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, model_validator
 
 StockStatus = Literal['ok', 'low', 'out']
@@ -19,54 +20,54 @@ class InventoryUnitOut(InventoryUnitBase):
 class InventoryCategoryBase(BaseModel):
     name: str
     is_active: int = 1
-    sort_order: Optional[int] = None
+    sort_order: int | None = None
 
 class InventoryCategoryOut(InventoryCategoryBase):
     id: int
     model_config = ConfigDict(from_attributes=True)
 
 class InventoryItemBase(BaseModel):
-    sku: Optional[str] = None
+    sku: str | None = None
     name: str
     category_id: int
     unit_id: int
-    description: Optional[str] = None
-    manufacturer: Optional[str] = None
-    min_quantity: Optional[Decimal] = None
+    description: str | None = None
+    manufacturer: str | None = None
+    min_quantity: Decimal | None = None
     is_active: int = 1
 
 class InventoryItemCreate(InventoryItemBase):
     current_quantity: Decimal = Decimal("0.000")
 
 class InventoryItemUpdate(BaseModel):
-    sku: Optional[str] = None
-    name: Optional[str] = None
-    category_id: Optional[int] = None
-    unit_id: Optional[int] = None
-    description: Optional[str] = None
-    manufacturer: Optional[str] = None
-    min_quantity: Optional[Decimal] = None
-    is_active: Optional[int] = None
+    sku: str | None = None
+    name: str | None = None
+    category_id: int | None = None
+    unit_id: int | None = None
+    description: str | None = None
+    manufacturer: str | None = None
+    min_quantity: Decimal | None = None
+    is_active: int | None = None
 
 class InventoryItemOut(InventoryItemBase):
     id: int
     current_quantity: Decimal
-    created_at: Optional[datetime] = None
-    created_by: Optional[int] = None
-    updated_at: Optional[datetime] = None
-    updated_by: Optional[int] = None
+    created_at: datetime | None = None
+    created_by: int | None = None
+    updated_at: datetime | None = None
+    updated_by: int | None = None
 
-    category: Optional[InventoryCategoryOut] = None
-    unit: Optional[InventoryUnitOut] = None
+    category: InventoryCategoryOut | None = None
+    unit: InventoryUnitOut | None = None
 
     # Flattened fields the dashboard reads directly.
-    category_name: Optional[str] = None
-    unit_code: Optional[str] = None
-    unit_name: Optional[str] = None
-    unit_precision: Optional[int] = None
-    unit_integer_only: Optional[int] = None
-    stock_status: Optional[StockStatus] = None
-    last_movement: Optional[datetime] = None
+    category_name: str | None = None
+    unit_code: str | None = None
+    unit_name: str | None = None
+    unit_precision: int | None = None
+    unit_integer_only: int | None = None
+    stock_status: StockStatus | None = None
+    last_movement: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -97,7 +98,7 @@ class InventoryItemOut(InventoryItemBase):
 
 class ItemsPage(BaseModel):
     """Paged item list — matches the dashboard's ItemsPage contract."""
-    items: List[InventoryItemOut]
+    items: list[InventoryItemOut]
     total: int
     limit: int
     offset: int
@@ -105,19 +106,19 @@ class ItemsPage(BaseModel):
 class InventoryItemDetail(BaseModel):
     """Single item with its movement history."""
     item: InventoryItemOut
-    transactions: List["InventoryTransactionOut"]
+    transactions: list["InventoryTransactionOut"]
 
 class InventoryTransactionBase(BaseModel):
     transaction_type: str
     item_id: int
-    vehicle_type: Optional[str] = None
-    vehicle_id: Optional[int] = None
-    vehicle_nummer: Optional[str] = None
+    vehicle_type: str | None = None
+    vehicle_id: int | None = None
+    vehicle_nummer: str | None = None
     quantity: Decimal
     unit_id: int
-    comment: Optional[str] = None
-    document_number: Optional[str] = None
-    document_date: Optional[date] = None
+    comment: str | None = None
+    document_number: str | None = None
+    document_date: date | None = None
 
 class ConsumeRequest(BaseModel):
     """
@@ -126,10 +127,10 @@ class ConsumeRequest(BaseModel):
     """
     item_id: int
     vehicle_type: Literal['lkw', 'chassi']
-    vehicle_id: Optional[int] = None
-    vehicle_nummer: Optional[str] = None
+    vehicle_id: int | None = None
+    vehicle_nummer: str | None = None
     quantity: Decimal
-    comment: Optional[str] = None
+    comment: str | None = None
 
     @model_validator(mode='after')
     def require_vehicle_reference(self):
@@ -140,9 +141,9 @@ class ConsumeRequest(BaseModel):
 class ReceiveRequest(BaseModel):
     item_id: int
     quantity: Decimal
-    comment: Optional[str] = None
-    document_number: Optional[str] = None
-    document_date: Optional[date] = None
+    comment: str | None = None
+    document_number: str | None = None
+    document_date: date | None = None
 
 class AdjustRequest(BaseModel):
     """
@@ -150,9 +151,9 @@ class AdjustRequest(BaseModel):
     (unsigned) `quantity` pair, which is what the dashboard sends.
     """
     item_id: int
-    quantity_difference: Optional[Decimal] = None
-    type: Optional[Literal['ADJUSTMENT_PLUS', 'ADJUSTMENT_MINUS']] = None
-    quantity: Optional[Decimal] = None
+    quantity_difference: Decimal | None = None
+    type: Literal['ADJUSTMENT_PLUS', 'ADJUSTMENT_MINUS'] | None = None
+    quantity: Decimal | None = None
     comment: str  # Comment is mandatory for adjustments
 
     @model_validator(mode='after')
@@ -168,17 +169,17 @@ class InventoryTransactionOut(InventoryTransactionBase):
     id: int
     quantity_before: Decimal
     quantity_after: Decimal
-    user_id: Optional[int] = None
-    created_at: Optional[datetime] = None
+    user_id: int | None = None
+    created_at: datetime | None = None
     source: str
-    correlation_id: Optional[str] = None
+    correlation_id: str | None = None
 
     # Flattened fields the journal view reads directly.
-    item_name: Optional[str] = None
-    item_sku: Optional[str] = None
-    category_id: Optional[int] = None
-    unit_code: Optional[str] = None
-    user_name: Optional[str] = None
-    user_lastname: Optional[str] = None
+    item_name: str | None = None
+    item_sku: str | None = None
+    category_id: int | None = None
+    unit_code: str | None = None
+    user_name: str | None = None
+    user_lastname: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

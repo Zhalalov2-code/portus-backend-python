@@ -1,6 +1,6 @@
 import re
-from typing import Optional
 from datetime import date
+
 from pydantic import BaseModel, ConfigDict, field_validator
 
 _MONTH_ONLY = re.compile(r"^\d{4}-\d{2}$")
@@ -26,38 +26,38 @@ class _MonthDateMixin:
 
 class LkwBase(_MonthDateMixin, BaseModel):
     lkw_nummer: str
-    tuf: Optional[date] = None
-    esp: Optional[date] = None
-    adr: Optional[bool] = False
-    a_schild: Optional[bool] = False
-    feuerloescher: Optional[bool] = False
-    achse1_links: Optional[str] = "OK"
-    achse1_rechts: Optional[str] = "OK"
-    achse2_links: Optional[str] = "OK"
-    achse2_rechts: Optional[str] = "OK"
-    achse3_links: Optional[str] = "OK"
-    achse3_rechts: Optional[str] = "OK"
-    notizen: Optional[str] = None
+    tuf: date | None = None
+    esp: date | None = None
+    adr: bool | None = False
+    a_schild: bool | None = False
+    feuerloescher: bool | None = False
+    achse1_links: str | None = "OK"
+    achse1_rechts: str | None = "OK"
+    achse2_links: str | None = "OK"
+    achse2_rechts: str | None = "OK"
+    achse3_links: str | None = "OK"
+    achse3_rechts: str | None = "OK"
+    notizen: str | None = None
     service: int = 0
 
 class LkwCreate(LkwBase):
     pass
 
 class LkwUpdate(_MonthDateMixin, BaseModel):
-    lkw_nummer: Optional[str] = None
-    tuf: Optional[date] = None
-    esp: Optional[date] = None
-    adr: Optional[bool] = None
-    a_schild: Optional[bool] = None
-    feuerloescher: Optional[bool] = None
-    achse1_links: Optional[str] = None
-    achse1_rechts: Optional[str] = None
-    achse2_links: Optional[str] = None
-    achse2_rechts: Optional[str] = None
-    achse3_links: Optional[str] = None
-    achse3_rechts: Optional[str] = None
-    notizen: Optional[str] = None
-    service: Optional[int] = None
+    lkw_nummer: str | None = None
+    tuf: date | None = None
+    esp: date | None = None
+    adr: bool | None = None
+    a_schild: bool | None = None
+    feuerloescher: bool | None = None
+    achse1_links: str | None = None
+    achse1_rechts: str | None = None
+    achse2_links: str | None = None
+    achse2_rechts: str | None = None
+    achse3_links: str | None = None
+    achse3_rechts: str | None = None
+    notizen: str | None = None
+    service: int | None = None
 
 class LkwOut(LkwBase):
     id_lkw: int
@@ -66,36 +66,36 @@ class LkwOut(LkwBase):
 
 class ChassiBase(_MonthDateMixin, BaseModel):
     chassi_nummer: str
-    tuf: Optional[date] = None
-    esp: Optional[date] = None
-    adr: Optional[bool] = False
-    a_schild: Optional[bool] = False
-    achse1_links: Optional[str] = "OK"
-    achse1_rechts: Optional[str] = "OK"
-    achse2_links: Optional[str] = "OK"
-    achse2_rechts: Optional[str] = "OK"
-    achse3_links: Optional[str] = "OK"
-    achse3_rechts: Optional[str] = "OK"
-    notizen: Optional[str] = None
+    tuf: date | None = None
+    esp: date | None = None
+    adr: bool | None = False
+    a_schild: bool | None = False
+    achse1_links: str | None = "OK"
+    achse1_rechts: str | None = "OK"
+    achse2_links: str | None = "OK"
+    achse2_rechts: str | None = "OK"
+    achse3_links: str | None = "OK"
+    achse3_rechts: str | None = "OK"
+    notizen: str | None = None
     service: int = 0
 
 class ChassiCreate(ChassiBase):
     pass
 
 class ChassiUpdate(_MonthDateMixin, BaseModel):
-    chassi_nummer: Optional[str] = None
-    tuf: Optional[date] = None
-    esp: Optional[date] = None
-    adr: Optional[bool] = None
-    a_schild: Optional[bool] = None
-    achse1_links: Optional[str] = None
-    achse1_rechts: Optional[str] = None
-    achse2_links: Optional[str] = None
-    achse2_rechts: Optional[str] = None
-    achse3_links: Optional[str] = None
-    achse3_rechts: Optional[str] = None
-    notizen: Optional[str] = None
-    service: Optional[int] = None
+    chassi_nummer: str | None = None
+    tuf: date | None = None
+    esp: date | None = None
+    adr: bool | None = None
+    a_schild: bool | None = None
+    achse1_links: str | None = None
+    achse1_rechts: str | None = None
+    achse2_links: str | None = None
+    achse2_rechts: str | None = None
+    achse3_links: str | None = None
+    achse3_rechts: str | None = None
+    notizen: str | None = None
+    service: int | None = None
 
 class ChassiOut(ChassiBase):
     id_chassi: int

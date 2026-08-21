@@ -1,17 +1,17 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
 from app.models.vehicle import Lkw
-from app.schemas.vehicle import LkwCreate, LkwUpdate, LkwOut
+from app.schemas.vehicle import LkwCreate, LkwOut, LkwUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
 
-@router.get("/lkw", response_model=List[LkwOut], tags=["LKW"])
+@router.get("/lkw", response_model=list[LkwOut], tags=["LKW"])
 def get_all_lkw(
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)

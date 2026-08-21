@@ -13,7 +13,7 @@ import logging
 import re
 import tempfile
 import threading
-from typing import BinaryIO, Optional
+from typing import BinaryIO
 from urllib.parse import quote
 
 from app.core.config import settings
@@ -112,7 +112,7 @@ def save_upload(
     kind: str,
     file_name: str,
     max_size: int,
-    content_type: Optional[str] = None,
+    content_type: str | None = None,
 ) -> str:
     """Залить файл в бакет и вернуть его имя.
 

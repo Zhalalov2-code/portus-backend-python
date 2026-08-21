@@ -10,7 +10,6 @@ Osterformel), deshalb kommt das Modul ohne gepflegte Feiertagstabelle aus.
 """
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Dict, Optional
 
 # Standort des Unternehmens: Hamburg.
 DEFAULT_STATE = "HH"
@@ -61,10 +60,10 @@ def easter_sunday(year: int) -> date:
 
 
 @lru_cache(maxsize=128)
-def holidays_for_year(year: int, state: str = DEFAULT_STATE) -> Dict[date, str]:
+def holidays_for_year(year: int, state: str = DEFAULT_STATE) -> dict[date, str]:
     """Alle gesetzlichen Feiertage eines Jahres als {date: Name}."""
     easter = easter_sunday(year)
-    result: Dict[date, str] = {}
+    result: dict[date, str] = {}
 
     for name, fixed, offset, states, from_year in _RULES:
         if states and state not in states:
@@ -77,7 +76,7 @@ def holidays_for_year(year: int, state: str = DEFAULT_STATE) -> Dict[date, str]:
     return result
 
 
-def holiday_name(day: date, state: str = DEFAULT_STATE) -> Optional[str]:
+def holiday_name(day: date, state: str = DEFAULT_STATE) -> str | None:
     """Name des Feiertags oder None."""
     return holidays_for_year(day.year, state).get(day)
 

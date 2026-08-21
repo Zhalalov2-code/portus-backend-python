@@ -1,15 +1,24 @@
 from datetime import datetime
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-import json
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.task import Task, TaskComment, TaskChecklistItem, TaskHistory
+from app.models.task import Task, TaskChecklistItem, TaskComment, TaskHistory
 from app.models.user import User
-from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskCommentCreate, TaskCommentOut, TaskChecklistCreate, TaskChecklistUpdate, TaskChecklistOut, TaskHistoryOut
+from app.schemas.task import (
+    TaskChecklistCreate,
+    TaskChecklistOut,
+    TaskChecklistUpdate,
+    TaskCommentCreate,
+    TaskCommentOut,
+    TaskCreate,
+    TaskHistoryOut,
+    TaskOut,
+    TaskUpdate,
+)
 from app.services.notifier import notify
 from app.services.redis_broadcaster import broadcaster, entity_event
 
@@ -18,7 +27,7 @@ router = APIRouter()
 def _task_event(action: str, task_id: int, **extra) -> dict:
     return entity_event("task", action, task_id=task_id, **extra)
 
-def _attach_relations(db: Session, tasks: List[Task]) -> None:
+def _attach_relations(db: Session, tasks: list[Task]) -> None:
     """
     Load comments, checklists, and history for all given tasks in bulk.
     """
@@ -79,18 +88,18 @@ def _attach_relations(db: Session, tasks: List[Task]) -> None:
         task.checklists = checklists_by_task.get(task.id, [])
         task.history = history_by_task.get(task.id, [])
 
-@router.get("/tasks", response_model=List[TaskOut], tags=["Tasks"])
+@router.get("/tasks", response_model=list[TaskOut], tags=["Tasks"])
 def get_all_tasks(
-    requester_id: Optional[int] = None,
-    creator_id: Optional[int] = None,
-    department_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
-    status: Optional[str] = None,
-    urgency: Optional[str] = None,
-    importance: Optional[str] = None,
-    overdue: Optional[bool] = None,
-    search: Optional[str] = None,
-    limit: Optional[int] = Query(None, ge=1, le=500),
+    requester_id: int | None = None,
+    creator_id: int | None = None,
+    department_id: int | None = None,
+    assignee_id: int | None = None,
+    status: str | None = None,
+    urgency: str | None = None,
+    importance: str | None = None,
+    overdue: bool | None = None,
+    search: str | None = None,
+    limit: int | None = Query(None, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)

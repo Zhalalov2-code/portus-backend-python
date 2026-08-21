@@ -1,7 +1,7 @@
 import os
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, File, Form, UploadFile
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -90,10 +90,10 @@ def delete_vehicle_document(
     broadcaster.publish_sync("inspections", entity_event("vehicle_document", "deleted", id=document_id))
     return {"status": 200, "message": "Документ удален"}
 
-@router.get("/documents", response_model=List[VehicleDocumentOut], tags=["Vehicle Documents"])
+@router.get("/documents", response_model=list[VehicleDocumentOut], tags=["Vehicle Documents"])
 def get_vehicle_documents(
-    vehicle_type: Optional[str] = None,
-    vehicle_nummer: Optional[str] = None,
+    vehicle_type: str | None = None,
+    vehicle_nummer: str | None = None,
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)
 ):

@@ -1,19 +1,63 @@
-from app.schemas.auth import UserLoginRequest, DriverLoginRequest, TokenResponse, StandardResponse
-from app.schemas.user import UserBase, UserCreate, UserUpdate, UserOut
-from app.schemas.fahrer import FahrerBase, FahrerCreate, FahrerUpdate, FahrerOut
-from app.schemas.vehicle import LkwBase, LkwCreate, LkwUpdate, LkwOut, ChassiBase, ChassiCreate, ChassiUpdate, ChassiOut
-from app.schemas.task import TaskBase, TaskCreate, TaskUpdate, TaskOut, TaskCommentBase, TaskCommentCreate, TaskCommentOut
-from app.schemas.dispo import DispoOrderBase, DispoOrderCreate, DispoOrderUpdate, DispoOrderOut
-from app.schemas.notification import NotificationBase, NotificationCreate, NotificationOut
-from app.schemas.inventory import (
-    InventoryUnitBase, InventoryUnitOut,
-    InventoryCategoryBase, InventoryCategoryOut,
-    InventoryItemBase, InventoryItemCreate, InventoryItemUpdate, InventoryItemOut,
-    InventoryTransactionBase, InventoryTransactionOut,
-    ConsumeRequest, ReceiveRequest, AdjustRequest
+from app.schemas.auth import (
+    DriverLoginRequest,
+    StandardResponse,
+    TokenResponse,
+    UserLoginRequest,
 )
+from app.schemas.dispo import (
+    DispoOrderBase,
+    DispoOrderCreate,
+    DispoOrderOut,
+    DispoOrderUpdate,
+)
+from app.schemas.fahrer import FahrerBase, FahrerCreate, FahrerOut, FahrerUpdate
+from app.schemas.inventory import (
+    AdjustRequest,
+    ConsumeRequest,
+    InventoryCategoryBase,
+    InventoryCategoryOut,
+    InventoryItemBase,
+    InventoryItemCreate,
+    InventoryItemOut,
+    InventoryItemUpdate,
+    InventoryTransactionBase,
+    InventoryTransactionOut,
+    InventoryUnitBase,
+    InventoryUnitOut,
+    ReceiveRequest,
+)
+from app.schemas.notification import (
+    NotificationBase,
+    NotificationCreate,
+    NotificationOut,
+)
+from app.schemas.task import (
+    TaskBase,
+    TaskCommentBase,
+    TaskCommentCreate,
+    TaskCommentOut,
+    TaskCreate,
+    TaskOut,
+    TaskUpdate,
+)
+from app.schemas.user import UserBase, UserCreate, UserOut, UserUpdate
 from app.schemas.vacation import (
-    VacationBase, VacationCreate, VacationUpdate, VacationStatusUpdate, VacationOut, VacationSummary
+    VacationBase,
+    VacationCreate,
+    VacationOut,
+    VacationStatusUpdate,
+    VacationSummary,
+    VacationUpdate,
+)
+from app.schemas.vehicle import (
+    ChassiBase,
+    ChassiCreate,
+    ChassiOut,
+    ChassiUpdate,
+    LkwBase,
+    LkwCreate,
+    LkwOut,
+    LkwUpdate,
 )
 
 __all__ = [

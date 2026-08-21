@@ -1,10 +1,12 @@
 import logging
 from datetime import datetime, timedelta
-from app.core.database import SessionLocal
-from app.models.token import AuthToken
-from app.models.fahrer import FahrerRegAttempt
-from app.models.vacation import Vacation
+
 from sqlalchemy import extract
+
+from app.core.database import SessionLocal
+from app.models.fahrer import FahrerRegAttempt
+from app.models.token import AuthToken
+from app.models.vacation import Vacation
 
 logger = logging.getLogger(__name__)
 

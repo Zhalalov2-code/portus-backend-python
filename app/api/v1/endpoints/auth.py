@@ -2,21 +2,31 @@ import logging
 import threading
 import time
 from collections import deque
-from typing import Any, Deque, Dict
+from typing import Any
+
 import redis as redis_sync
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from redis.backoff import NoBackoff
 from redis.retry import Retry
-from fastapi import APIRouter, Depends, HTTPException, Request, status, Header
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import (
-    verify_password, issue_token, delete_token, extract_bearer_token,
-    get_current_subject, load_user_context,
+    delete_token,
+    extract_bearer_token,
+    get_current_subject,
+    issue_token,
+    load_user_context,
+    verify_password,
 )
-from app.schemas.auth import UserLoginRequest, DriverLoginRequest, TokenResponse, StandardResponse
+from app.schemas.auth import (
+    DriverLoginRequest,
+    StandardResponse,
+    TokenResponse,
+    UserLoginRequest,
+)
 
 logger = logging.getLogger("app.api.auth")
 router = APIRouter()
@@ -26,7 +36,7 @@ router = APIRouter()
 # fall back to an in-process sliding window so brute-force is still slowed.
 # In-process entries are evicted once their window expires, otherwise an
 # attacker rotating usernames would grow this dict without bound.
-_LOGIN_ATTEMPTS: Dict[str, Deque[float]] = {}
+_LOGIN_ATTEMPTS: dict[str, deque[float]] = {}
 _LOGIN_LOCK = threading.Lock()
 _LOGIN_MAX_ATTEMPTS = 10
 _LOGIN_WINDOW_SECONDS = 60
@@ -252,7 +262,7 @@ def logout(
     return StandardResponse(status=200, message="Успешный выход")
 
 @router.get("/auth/me", tags=["Auth"])
-def get_me(subject: Dict[str, Any] = Depends(get_current_subject)):
+def get_me(subject: dict[str, Any] = Depends(get_current_subject)):
     """
     Returns profile information of currently authenticated user or driver.
     """

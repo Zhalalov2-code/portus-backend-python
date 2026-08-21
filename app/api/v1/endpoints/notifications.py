@@ -1,4 +1,4 @@
-from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -6,13 +6,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
 from app.models.notification import Notification
-from app.schemas.notification import NotificationCreate, NotificationOut, NotificationsPage
+from app.schemas.notification import (
+    NotificationCreate,
+    NotificationOut,
+    NotificationsPage,
+)
 
 router = APIRouter()
 
 @router.get("/notifications", response_model=NotificationsPage, tags=["Notifications"])
 def get_my_notifications(
-    unread: Optional[bool] = None,
+    unread: bool | None = None,
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)
 ):

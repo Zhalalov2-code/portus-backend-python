@@ -1,9 +1,10 @@
 import json
 import logging
-from typing import Optional, Set
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, status
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
+
 from app.core.database import SessionLocal
 from app.core.security import resolve_token
 from app.services.redis_broadcaster import manager
@@ -42,7 +43,7 @@ async def websocket_endpoint(
                 return None, None, None
 
             kind = "dashboard" if subject["type"] == "user" else "fahrer"
-            channels: Optional[Set[str]] = None
+            channels: set[str] | None = None
             if kind == "fahrer":
                 channels = set()
                 data = subject["data"]

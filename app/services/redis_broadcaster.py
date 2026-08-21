@@ -1,9 +1,11 @@
 import asyncio
 import json
 import logging
-from typing import Dict, Any, Optional, Set
+from typing import Any
+
 import redis.asyncio as aioredis
 from fastapi import WebSocket
+
 from app.core.config import settings
 
 logger = logging.getLogger("app.services.redis")
@@ -13,7 +15,7 @@ logger = logging.getLogger("app.services.redis")
 SEND_TIMEOUT_SECONDS = 2
 REDIS_TIMEOUT_SECONDS = 2
 
-def entity_event(entity: str, action: str, **extra) -> Dict[str, Any]:
+def entity_event(entity: str, action: str, **extra) -> dict[str, Any]:
     """
     Realtime payload in the shape the dashboard understands: it dispatches on
     event == "data" and data.entity, then refreshes that entity's list.
@@ -32,9 +34,9 @@ class ConnectionManager:
     """
     def __init__(self):
         # websocket -> {"kind": "dashboard" | "fahrer", "channels": set[str] | None}
-        self.active_connections: Dict[WebSocket, Dict[str, Any]] = {}
+        self.active_connections: dict[WebSocket, dict[str, Any]] = {}
 
-    async def connect(self, websocket: WebSocket, kind: str, channels: Optional[Set[str]] = None):
+    async def connect(self, websocket: WebSocket, kind: str, channels: set[str] | None = None):
         await websocket.accept()
         self.active_connections[websocket] = {"kind": kind, "channels": channels}
         logger.info(f"WebSocket connected ({kind}). Total active connections: {len(self.active_connections)}")
@@ -43,13 +45,13 @@ class ConnectionManager:
         self.active_connections.pop(websocket, None)
         logger.info(f"WebSocket disconnected. Remaining active connections: {len(self.active_connections)}")
 
-    def _receives(self, info: Dict[str, Any], channel: str) -> bool:
+    def _receives(self, info: dict[str, Any], channel: str) -> bool:
         if info["kind"] == "dashboard":
             return True
         channels = info.get("channels")
         return bool(channels) and channel in channels
 
-    async def broadcast(self, channel: str, message: Dict[str, Any]):
+    async def broadcast(self, channel: str, message: dict[str, Any]):
         """
         Fan out to the clients subscribed to this channel, with a per-client
         timeout.
@@ -81,13 +83,13 @@ manager = ConnectionManager()
 
 class RedisBroadcaster:
     def __init__(self):
-        self.redis: Optional[aioredis.Redis] = None
+        self.redis: aioredis.Redis | None = None
         # Event loop of the server process, needed to publish from the
         # threadpool that runs the sync endpoints.
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         # Background fan-out tasks; kept referenced so they aren't garbage
         # collected mid-flight.
-        self._tasks: Set[asyncio.Task] = set()
+        self._tasks: set[asyncio.Task] = set()
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
@@ -117,7 +119,7 @@ class RedisBroadcaster:
                 "for a single worker: %s", e
             )
 
-    async def publish_event(self, channel: str, data: Dict[str, Any]):
+    async def publish_event(self, channel: str, data: dict[str, Any]):
         """
         Deliver an event to every WebSocket client of this process, and mirror it
         to Redis for any other consumer.
@@ -131,7 +133,7 @@ class RedisBroadcaster:
         """
         self._spawn(self._deliver(channel, data))
 
-    async def _deliver(self, channel: str, data: Dict[str, Any]) -> None:
+    async def _deliver(self, channel: str, data: dict[str, Any]) -> None:
         await manager.broadcast(channel, data)
 
         if self.redis:
@@ -143,7 +145,7 @@ class RedisBroadcaster:
             except Exception as e:
                 logger.debug(f"Redis mirror skipped ({channel}): {e}")
 
-    def publish_sync(self, channel: str, data: Dict[str, Any]) -> None:
+    def publish_sync(self, channel: str, data: dict[str, Any]) -> None:
         """
         Fire-and-forget publish for the sync endpoints, which FastAPI runs in a
         worker thread — the coroutine has to be handed back to the main loop.

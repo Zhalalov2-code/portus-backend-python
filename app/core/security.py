@@ -1,12 +1,13 @@
+import hashlib
 import logging
 import secrets
-import hashlib
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any
+from typing import Any
+
 import bcrypt
-from fastapi import Depends, HTTPException, status, Header, Query
-from sqlalchemy.orm import Session
+from fastapi import Depends, Header, HTTPException, Query, status
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -55,7 +56,7 @@ def generate_token() -> str:
     """
     return secrets.token_hex(32)
 
-def issue_token(db: Session, subject_type: str, subject_id: int, ttl_seconds: Optional[int] = None) -> str:
+def issue_token(db: Session, subject_type: str, subject_id: int, ttl_seconds: int | None = None) -> str:
     """
     Issues a token for a 'user' or 'fahrer' and records it in `auth_tokens` table.
     Cleans up expired tokens for the same subject.
@@ -106,7 +107,7 @@ def delete_token(db: Session, token: str) -> None:
     db.execute(text("DELETE FROM auth_tokens WHERE token = :token"), {"token": token_hash})
     db.commit()
 
-def resolve_token(db: Session, token: str) -> Optional[Dict[str, Any]]:
+def resolve_token(db: Session, token: str) -> dict[str, Any] | None:
     """
     Resolves Bearer token against `auth_tokens` table.
     Updates sliding expiration window for users.
@@ -183,7 +184,7 @@ def resolve_token(db: Session, token: str) -> Optional[Dict[str, Any]]:
 
     return None
 
-def extract_bearer_token(authorization: Optional[str] = Header(None)) -> Optional[str]:
+def extract_bearer_token(authorization: str | None = Header(None)) -> str | None:
     """
     Extracts token string from Authorization header (Bearer <token>).
     """
@@ -195,9 +196,9 @@ def extract_bearer_token(authorization: Optional[str] = Header(None)) -> Optiona
     return None
 
 def extract_token_header_or_query(
-    authorization: Optional[str] = Header(None),
-    token: Optional[str] = Query(None),
-) -> Optional[str]:
+    authorization: str | None = Header(None),
+    token: str | None = Query(None),
+) -> str | None:
     """
     Extracts the token from the Authorization header, falling back to a `token`
     query parameter.
@@ -212,9 +213,9 @@ def extract_token_header_or_query(
 
 
 def get_upload_subject(
-    token: Optional[str] = Depends(extract_token_header_or_query),
+    token: str | None = Depends(extract_token_header_or_query),
     db: Session = Depends(get_db),
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """
     Authenticates a file download. Accepts the token from the header or the query.
 
@@ -242,9 +243,9 @@ def get_upload_subject(
 
 
 def get_current_subject(
-    token: Optional[str] = Depends(extract_bearer_token),
+    token: str | None = Depends(extract_bearer_token),
     db: Session = Depends(get_db)
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Dependency that ensures a valid token is supplied and returns subject info.
     Raises HTTP 401 if unauthorized.
@@ -263,7 +264,7 @@ def get_current_subject(
         )
     return resolved
 
-def get_current_user(subject: Dict[str, Any] = Depends(get_current_subject)) -> Dict[str, Any]:
+def get_current_user(subject: dict[str, Any] = Depends(get_current_subject)) -> dict[str, Any]:
     """
     Dependency that enforces user (admin/staff) authentication.
     """
@@ -284,7 +285,7 @@ def split_modules(value) -> list:
         return list(value)
     return [m for m in str(value).split(",") if m]
 
-def load_user_context(db: Session, user_id: int) -> Dict[str, Any]:
+def load_user_context(db: Session, user_id: int) -> dict[str, Any]:
     """
     Module grants and department name for a user — the dashboard needs both to
     decide which sections are visible.
@@ -303,7 +304,7 @@ def load_user_context(db: Session, user_id: int) -> Dict[str, Any]:
         return {"department_name": None, "modules": []}
     return {"department_name": row["department_name"], "modules": split_modules(row["modules"])}
 
-def is_admin(user: Optional[Dict[str, Any]]) -> bool:
+def is_admin(user: dict[str, Any] | None) -> bool:
     """
     True if the given user dict carries the admin role.
     """
@@ -311,7 +312,7 @@ def is_admin(user: Optional[Dict[str, Any]]) -> bool:
         return False
     return str(user.get("role", "")).lower().strip() in ("admin", "owner")
 
-def get_current_admin(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+def get_current_admin(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     """
     Dependency that enforces admin-level user authentication.
     """

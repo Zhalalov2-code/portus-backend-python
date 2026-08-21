@@ -2,21 +2,21 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     auth,
-    users,
-    fahrer,
-    lkw,
     chassi,
-    tasks,
     dispo,
-    notifications,
-    websockets,
-    inventory,
-    vacations,
+    fahrer,
     files,
-    references,
     inspections,
-    vehicle_messages,
+    inventory,
+    lkw,
+    notifications,
+    references,
+    tasks,
+    users,
+    vacations,
     vehicle_history,
+    vehicle_messages,
+    websockets,
 )
 
 api_router = APIRouter()

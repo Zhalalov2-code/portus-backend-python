@@ -1,17 +1,17 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
 from app.models.vehicle import Chassi
-from app.schemas.vehicle import ChassiCreate, ChassiUpdate, ChassiOut
+from app.schemas.vehicle import ChassiCreate, ChassiOut, ChassiUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
 
-@router.get("/chassi", response_model=List[ChassiOut], tags=["Chassi"])
+@router.get("/chassi", response_model=list[ChassiOut], tags=["Chassi"])
 def get_all_chassi(
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)

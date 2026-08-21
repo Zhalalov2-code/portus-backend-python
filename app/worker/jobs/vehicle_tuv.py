@@ -1,9 +1,10 @@
 import logging
-from datetime import datetime, date
 from calendar import monthrange
+from datetime import date, datetime
+
 from app.core.database import SessionLocal
 from app.models.fahrer import Fahrer
-from app.models.vehicle import Lkw, Chassi
+from app.models.vehicle import Chassi, Lkw
 from app.services.expo_push import send_expo_push
 
 logger = logging.getLogger(__name__)

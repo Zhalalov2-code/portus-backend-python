@@ -1,5 +1,7 @@
-from typing import Optional, Any, Dict
+from typing import Any
+
 from pydantic import BaseModel
+
 
 class UserLoginRequest(BaseModel):
     username: str
@@ -12,10 +14,10 @@ class DriverLoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     token: str
     type: str  # 'user' or 'fahrer'
-    user: Optional[Dict[str, Any]] = None
-    fahrer: Optional[Dict[str, Any]] = None
+    user: dict[str, Any] | None = None
+    fahrer: dict[str, Any] | None = None
 
 class StandardResponse(BaseModel):
     status: int = 200
-    message: Optional[str] = "OK"
-    data: Optional[Any] = None
+    message: str | None = "OK"
+    data: Any | None = None

@@ -1,14 +1,14 @@
 import os
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_upload_subject
-from app.models.vehicle_message import MessageLkw, MessageChassi, FilesLkw, FilesChassi
-from app.schemas.vehicle_message import FilesLkwOut, FilesChassiOut
+from app.models.vehicle_message import FilesChassi, FilesLkw, MessageChassi, MessageLkw
+from app.schemas.vehicle_message import FilesChassiOut, FilesLkwOut
 from app.services import storage
 
 router = APIRouter()
@@ -24,7 +24,7 @@ MAX_UPLOAD_SIZE = 15 * 1024 * 1024  # 15 MB
 #   * mobile:    POST /files/upload/lkw/{id_lkw},    form fields `file_name` + `id_message`
 # In both cases the final DB linkage is a message id (files_lkw.id_message), which
 # is read from the form when present, otherwise from the path parameter.
-def _resolve_message_id(path_id: int, id_message: Optional[int]) -> int:
+def _resolve_message_id(path_id: int, id_message: int | None) -> int:
     return id_message if id_message is not None else path_id
 
 
@@ -53,7 +53,7 @@ def _save_upload(upload: UploadFile, kind: str) -> str:
 def serve_upload(
     kind: str,
     filename: str,
-    subject: Optional[dict] = Depends(get_upload_subject),
+    subject: dict | None = Depends(get_upload_subject),
 ):
     """Отдать файл по историческому пути /api/uploads/{kind}/{name}.
 
@@ -78,7 +78,7 @@ def serve_upload(
     return RedirectResponse(url, status_code=307)
 
 
-@router.get("/files_lkw", response_model=List[FilesLkwOut], tags=["Files"])
+@router.get("/files_lkw", response_model=list[FilesLkwOut], tags=["Files"])
 def get_files_lkw(
     id_message: int = Query(...),
     db: Session = Depends(get_db),
@@ -93,7 +93,7 @@ def get_files_lkw(
     )
 
 
-@router.get("/files_chassi", response_model=List[FilesChassiOut], tags=["Files"])
+@router.get("/files_chassi", response_model=list[FilesChassiOut], tags=["Files"])
 def get_files_chassi(
     id_message: int = Query(...),
     db: Session = Depends(get_db),
@@ -111,10 +111,10 @@ def get_files_chassi(
 @router.post("/files/upload/lkw/{path_id}", response_model=FilesLkwOut, status_code=201, tags=["Files"])
 def upload_lkw_file(
     path_id: int,
-    file: Optional[UploadFile] = File(None),
-    file_name: Optional[UploadFile] = File(None),
-    id_message: Optional[int] = Form(None),
-    document_type: Optional[str] = Form(None),
+    file: UploadFile | None = File(None),
+    file_name: UploadFile | None = File(None),
+    id_message: int | None = Form(None),
+    document_type: str | None = Form(None),
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject),
 ):
@@ -139,10 +139,10 @@ def upload_lkw_file(
 @router.post("/files/upload/chassi/{path_id}", response_model=FilesChassiOut, status_code=201, tags=["Files"])
 def upload_chassi_file(
     path_id: int,
-    file: Optional[UploadFile] = File(None),
-    file_name: Optional[UploadFile] = File(None),
-    id_message: Optional[int] = Form(None),
-    document_type: Optional[str] = Form(None),
+    file: UploadFile | None = File(None),
+    file_name: UploadFile | None = File(None),
+    id_message: int | None = Form(None),
+    document_type: str | None = Form(None),
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject),
 ):

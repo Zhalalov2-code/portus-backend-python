@@ -1,16 +1,21 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_subject, get_current_user
-from app.models.vehicle_message import MessageLkw, MessageChassi
-from app.schemas.vehicle_message import VehicleMessageCreate, VehicleMessageOut, ChassiMessageCreate, ChassiMessageOut
+from app.models.vehicle_message import MessageChassi, MessageLkw
+from app.schemas.vehicle_message import (
+    ChassiMessageCreate,
+    ChassiMessageOut,
+    VehicleMessageCreate,
+    VehicleMessageOut,
+)
 from app.services.redis_broadcaster import broadcaster
 
 router = APIRouter()
 
-@router.get("/lkw/{id_lkw}", response_model=List[VehicleMessageOut], tags=["Vehicle Messages"])
+@router.get("/lkw/{id_lkw}", response_model=list[VehicleMessageOut], tags=["Vehicle Messages"])
 def get_lkw_messages(id_lkw: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     return db.query(MessageLkw).filter(MessageLkw.id_lkw == id_lkw).order_by(MessageLkw.created_at.asc()).all()
 
@@ -70,7 +75,7 @@ def delete_chassi_message(id_message: int, db: Session = Depends(get_db), curren
     db.commit()
     return {"status": 200, "message": "Сообщение удалено"}
 
-@router.get("/chassi/{id_chassi}", response_model=List[ChassiMessageOut], tags=["Vehicle Messages"])
+@router.get("/chassi/{id_chassi}", response_model=list[ChassiMessageOut], tags=["Vehicle Messages"])
 def get_chassi_messages(id_chassi: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     return db.query(MessageChassi).filter(MessageChassi.id_chassi == id_chassi).order_by(MessageChassi.created_at.asc()).all()
 

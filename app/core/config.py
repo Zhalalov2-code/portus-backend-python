@@ -1,6 +1,7 @@
-from typing import List
 from urllib.parse import quote_plus, urlparse
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "Portus API"
@@ -65,7 +66,7 @@ class Settings(BaseSettings):
         return "us-east-1"
 
     @property
-    def cors_origins(self) -> List[str]:
+    def cors_origins(self) -> list[str]:
         origins_str = self.ALLOWED_ORIGINS
         if self.ALLOWED_ORIGIN:
             origins_str += "," + self.ALLOWED_ORIGIN

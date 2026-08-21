@@ -1,5 +1,6 @@
-from typing import Optional
+
 from pydantic import BaseModel, ConfigDict
+
 
 class FahrerBase(BaseModel):
     name: str
@@ -7,7 +8,7 @@ class FahrerBase(BaseModel):
     phone: str
     lkw: str = ""
     chassi: str = ""
-    push_token: Optional[str] = None
+    push_token: str | None = None
     terms: int = 0
 
 # driver_code is issued by the server on creation and never changes afterwards,
@@ -16,18 +17,18 @@ class FahrerCreate(FahrerBase):
     password: str
 
 class FahrerUpdate(BaseModel):
-    name: Optional[str] = None
-    lastname: Optional[str] = None
-    phone: Optional[str] = None
-    password: Optional[str] = None
-    lkw: Optional[str] = None
-    chassi: Optional[str] = None
-    push_token: Optional[str] = None
-    terms: Optional[int] = None
+    name: str | None = None
+    lastname: str | None = None
+    phone: str | None = None
+    password: str | None = None
+    lkw: str | None = None
+    chassi: str | None = None
+    push_token: str | None = None
+    terms: int | None = None
 
 class FahrerOut(FahrerBase):
     id_fahrer: int
-    driver_code: Optional[str] = None
+    driver_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
