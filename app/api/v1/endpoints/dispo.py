@@ -15,13 +15,14 @@ router = APIRouter()
 @router.get("/dispo/orders", response_model=List[DispoOrderOut], tags=["Dispo"])
 def get_all_dispo_orders(
     status: Optional[str] = None,
+    tab: Optional[str] = None,
     kunde: Optional[str] = None,
     dienstleistung: Optional[str] = None,
     search: Optional[str] = None,
     von_from: Optional[date] = None,
     von_to: Optional[date] = None,
     highlighted: Optional[int] = Query(None, ge=0, le=1),
-    limit: Optional[int] = Query(None, ge=1, le=500),
+    limit: Optional[int] = Query(None, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
@@ -33,6 +34,14 @@ def get_all_dispo_orders(
 
     if status:
         query = query.filter(DispoOrder.status == status)
+        
+    if tab == 'active':
+        query = query.filter(DispoOrder.status.in_(['in_bearbeitung', 'ausgedruckt', 'teil_erledigt']))
+    elif tab == 'completed':
+        query = query.filter(DispoOrder.status.in_(['erledigt', 'teil_abgerechnet']))
+    elif tab == 'archived':
+        query = query.filter(DispoOrder.status.in_(['abgerechnet', 'storno']))
+
     if kunde:
         query = query.filter(DispoOrder.kunde == kunde)
     if highlighted is not None:

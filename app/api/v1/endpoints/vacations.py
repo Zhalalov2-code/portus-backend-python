@@ -35,7 +35,6 @@ DEFAULT_DAYS_PER_YEAR = 28
 # von dort zur Leitung. Beide Stufen werden über den Abteilungsnamen erkannt —
 # genauso wie bisher schon die Personalabteilung.
 HR_DEPARTMENT_NAME = 'personal'
-MANAGER_DEPARTMENT_NAME = 'leitend'
 
 # Resturlaub aus dem Vorjahr verfällt, wenn er bis zu diesem Tag nicht
 # genommen wurde (betriebliche Regelung).
@@ -66,55 +65,56 @@ def _in_department(user: dict, db: Session, needle: str) -> bool:
 
 
 def is_hr(user: dict, db: Session) -> bool:
-    """
-    Personalabteilung — erste Stufe der Freigabe.
-
-    Die Rolle `admin` reicht bewusst nicht aus: Urlaub genehmigt, wer fachlich
-    zuständig ist, nicht wer technisch alles darf. Wer mitentscheiden soll,
-    gehört in die Abteilung.
-    """
+    """Personalabteilung — darf Krankheit/Schulung direkt erfassen."""
     return _in_department(user, db, HR_DEPARTMENT_NAME)
 
 
-def is_manager(user: dict, db: Session) -> bool:
-    """Leitung — zweite und letzte Stufe der Freigabe."""
-    return _in_department(user, db, MANAGER_DEPARTMENT_NAME)
+def is_teamleiter(user: dict) -> bool:
+    """Leiter einer Abteilung — prüft Urlaubsanträge seiner Mitarbeiter vor."""
+    return str(user.get("role", "")).lower().strip() == "teamleiter"
+
+
+def is_boss(user: dict) -> bool:
+    """Geschäftsführung / Admin — gibt Urlaub endgültig frei."""
+    role = str(user.get("role", "")).lower().strip()
+    return role in ("admin", "owner")
 
 
 def can_see_all(user: dict, db: Session) -> bool:
-    """
-    Wer über Anträge entscheidet, muss sie auch sehen — und zwar von allen.
-
-    Das betrifft beide Stufen: die Personalabteilung prüft vor, die Leitung
-    gibt frei. Ohne diesen gemeinsamen Lesezugriff bekäme die Leitung zwar die
-    Benachrichtigung, fände die Liste aber leer vor.
-    """
-    return is_hr(user, db) or is_manager(user, db)
+    """Personal und Geschäftsführung dürfen alle Anträge sehen."""
+    return is_hr(user, db) or is_boss(user)
 
 
-def _department_member_ids(db: Session, needle: str) -> List[int]:
-    """
-    IDs aller Mitarbeiter einer Abteilung — die Empfänger einer Freigabestufe.
+def _teamleiter_of_department(db: Session, dept_id: int) -> List[int]:
+    """Sucht den Teamleiter einer bestimmten Abteilung für die Benachrichtigung."""
+    if not dept_id:
+        return []
+    rows = db.execute(
+        text("SELECT id FROM users WHERE department_id = :dept_id AND LOWER(role) = 'teamleiter'"),
+        {"dept_id": dept_id}
+    ).mappings().all()
+    return [row["id"] for row in rows]
 
-    Ist die Abteilung leer, kann niemand diese Stufe bearbeiten. Das wird
-    protokolliert, statt es stillschweigend hinzunehmen: die Anträge blieben
-    sonst unbemerkt liegen.
-    """
+
+def _bosses(db: Session) -> List[int]:
+    """Sucht alle Geschäftsführer/Admins für die Benachrichtigung."""
+    rows = db.execute(
+        text("SELECT id FROM users WHERE LOWER(role) IN ('admin', 'owner')")
+    ).mappings().all()
+    return [row["id"] for row in rows]
+
+
+def _hr_members(db: Session) -> List[int]:
+    """Sucht alle Personaler für die Benachrichtigung bei Krankheit/etc."""
     rows = db.execute(
         text(
             """SELECT u.id FROM users u
                  JOIN departments d ON d.id = u.department_id
                 WHERE LOWER(d.name) LIKE :needle"""
         ),
-        {"needle": f"%{needle}%"},
+        {"needle": f"%{HR_DEPARTMENT_NAME}%"},
     ).mappings().all()
-    members = [row["id"] for row in rows]
-    if not members:
-        logger.warning(
-            "Freigabestufe '%s' hat keine Mitarbeiter — Anträge dieser Stufe "
-            "erreichen niemanden.", needle,
-        )
-    return members
+    return [row["id"] for row in rows]
 
 
 def requires_manager_approval(vacation_type: str) -> bool:
@@ -375,41 +375,37 @@ def _check_transition(
     target: str,
     *,
     is_owner: bool,
+    tl: bool,
+    boss: bool,
     hr: bool,
-    manager: bool,
 ) -> None:
     """
     Prüft, ob der Aufrufer den Antrag in diesen Status setzen darf.
-
-    Die Kette ist bewusst eng: jede Stelle darf nur den Schritt gehen, der
-    gerade bei ihr liegt. Wer nicht am Zug ist, bekommt 403 statt eines
-    stillschweigend ignorierten Wunsches.
     """
     current = vacation.status
     if current == target:
         return
 
+    is_approver = tl or boss or hr
+
     if target == "cancelled":
-        # Zurückziehen: der Mitarbeiter selbst, solange noch nicht entschieden —
-        # und jede der beiden Freigabestellen.
         if is_owner and current in OPEN_STATUSES:
             return
-        if hr or manager:
+        if is_approver:
             return
         raise HTTPException(
             status_code=403, detail="Sie können Ihren Antrag nur zurückziehen"
         )
 
-    if is_owner and not (hr or manager):
-        # Über den eigenen Antrag entscheidet man nicht selbst.
+    if is_owner and not is_approver:
         raise HTTPException(
-            status_code=403, detail="Über den eigenen Antrag entscheidet die Personalabteilung"
+            status_code=403, detail="Über den eigenen Antrag entscheidet der Teamleiter"
         )
 
     if target == "hr_approved":
-        if not hr:
+        if not tl and not boss:
             raise HTTPException(
-                status_code=403, detail="Nur die Personalabteilung kann Anträge vorprüfen"
+                status_code=403, detail="Nur der Teamleiter kann Anträge vorprüfen"
             )
         if current != "pending":
             raise HTTPException(
@@ -419,33 +415,29 @@ def _check_transition(
 
     if target == "approved":
         needs_manager = requires_manager_approval(vacation.type)
-        if needs_manager and not manager:
+        if needs_manager and not boss:
             raise HTTPException(
-                status_code=403, detail="Nur die Leitung kann Urlaub endgültig freigeben"
+                status_code=403, detail="Nur die Geschäftsführung kann Urlaub endgültig freigeben"
             )
-        if not needs_manager and not (hr or manager):
+        if not needs_manager and not hr and not boss:
             raise HTTPException(
                 status_code=403, detail="Nur die Personalabteilung kann Abwesenheiten erfassen"
             )
-        # Die Personalstufe darf nicht übersprungen werden — ausser die Leitung
-        # trägt den Vorgang selbst ein (dann ist Stufe 1 gegenstandslos).
-        if needs_manager and current == "pending" and not manager:
+        if needs_manager and current == "pending" and not boss:
             raise HTTPException(
-                status_code=409, detail="Der Antrag muss zuerst von der Personalabteilung geprüft werden"
+                status_code=409, detail="Der Antrag muss zuerst vom Teamleiter geprüft werden"
             )
         return
 
     if target == "rejected":
-        if not (hr or manager):
+        if not is_approver:
             raise HTTPException(
-                status_code=403, detail="Nur Personalabteilung oder Leitung können ablehnen"
+                status_code=403, detail="Nur Teamleiter, Personal oder Leitung können ablehnen"
             )
         return
 
     if target == "pending":
-        # Zurück an den Anfang darf nur, wer entscheidet — z. B. um eine
-        # vorschnelle Vorprüfung zu korrigieren.
-        if not (hr or manager):
+        if not is_approver:
             raise HTTPException(status_code=403, detail="Nicht erlaubt")
         return
 
@@ -456,16 +448,13 @@ def _stamp_status(
     vacation: Vacation,
     status: str,
     current_user: dict,
+    tl: bool,
+    boss: bool,
     hr: bool,
-    manager: bool,
     comment: Optional[str] = None,
 ) -> None:
     """
     Setzt den Status und hält fest, wer welche Stufe wann entschieden hat.
-
-    Der Kommentar landet bei der Stufe, die gerade handelt — so bleibt die
-    Begründung der Personalabteilung erhalten, wenn die Leitung später noch
-    einen eigenen Vermerk hinterlässt.
     """
     now = utcnow()
     actor = current_user["id"]
@@ -484,18 +473,18 @@ def _stamp_status(
         if comment is not None:
             vacation.approver_comment = comment
         # Trägt die Leitung direkt ein, ist Stufe 1 damit ebenfalls erledigt.
-        if vacation.hr_approver_id is None and manager:
+        if vacation.hr_approver_id is None and boss:
             vacation.hr_approver_id = actor
             vacation.hr_approved_at = now
         return
 
     if status in ("rejected", "cancelled"):
         # Wer ablehnt, wird an der Stufe vermerkt, an der er sitzt.
-        if manager:
+        if boss:
             vacation.approver_id = actor
             if comment is not None:
                 vacation.approver_comment = comment
-        elif hr:
+        elif tl or hr:
             vacation.hr_approver_id = actor
             vacation.hr_approved_at = now
             if comment is not None:
@@ -536,22 +525,21 @@ def _notify_stage(
     message = ""
 
     if status == "pending":
-        # Liegt bei der Personalabteilung.
-        recipients = _department_member_ids(db, HR_DEPARTMENT_NAME)
+        recipients = _teamleiter_of_department(db, vacation.department_id)
         if not created:
             recipients.append(vacation.user_id)
         message = f"Neuer Urlaubsantrag von {employee}: {period}"
 
     elif status == "hr_approved":
-        # Personal ist durch, jetzt entscheidet die Leitung.
-        recipients = _department_member_ids(db, MANAGER_DEPARTMENT_NAME)
+        recipients = _bosses(db)
         recipients.append(vacation.user_id)
-        message = f"Antrag von {employee} ({period}) wartet auf Freigabe durch die Leitung"
+        message = f"Antrag von {employee} ({period}) wartet auf Freigabe durch die Geschäftsführung"
 
     elif status == "approved":
         recipients = [vacation.user_id, vacation.substitute_id]
         if not created:
-            recipients += _department_member_ids(db, HR_DEPARTMENT_NAME)
+            recipients += _hr_members(db)
+            recipients += _teamleiter_of_department(db, vacation.department_id)
         message = f"Abwesenheit freigegeben: {employee}, {period}"
 
     elif status == "rejected":
@@ -559,7 +547,7 @@ def _notify_stage(
         message = f"Ihr Antrag ({period}) wurde abgelehnt"
 
     elif status == "cancelled":
-        recipients = [vacation.user_id] + _department_member_ids(db, HR_DEPARTMENT_NAME)
+        recipients = [vacation.user_id] + _teamleiter_of_department(db, vacation.department_id)
         message = f"Abwesenheit zurückgezogen: {employee}, {period}"
 
     if not recipients:
@@ -624,9 +612,19 @@ def get_vacations(
         .filter(Vacation.deleted_at.is_(None))
     )
     sees_all = can_see_all(current_user, db)
+    is_tl = is_teamleiter(current_user)
+
+    from sqlalchemy import or_
 
     if not sees_all:
-        query = query.filter(Vacation.user_id == current_user["id"])
+        if is_tl and current_user.get("department_id"):
+            # Teamleiter sieht die Anträge seiner Abteilung
+            query = query.filter(Vacation.department_id == current_user["department_id"])
+            if user_id:
+                query = query.filter(Vacation.user_id == user_id)
+        else:
+            # Normale Mitarbeiter sehen nur ihre eigenen Anträge
+            query = query.filter(Vacation.user_id == current_user["id"])
     elif user_id:
         query = query.filter(Vacation.user_id == user_id)
 
@@ -690,17 +688,22 @@ def create_vacation(
     Leitung dürfen für jeden erfassen und die passende Stufe direkt setzen.
     """
     is_hr_user = is_hr(current_user, db)
-    is_manager_user = is_manager(current_user, db)
+    is_tl_user = is_teamleiter(current_user)
+    is_boss_user = is_boss(current_user)
     target_user_id = payload.user_id or current_user["id"]
-
-    if not (is_hr_user or is_manager_user) and target_user_id != current_user["id"]:
-        raise HTTPException(
-            status_code=403, detail="Sie können einen Antrag nur für sich selbst stellen"
-        )
 
     user = db.query(User).filter(User.id == target_user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Сотрудник не найден")
+
+    # Teamleiter kann nur Anträge seiner eigenen Abteilung erstellen
+    if is_tl_user and user.department_id != current_user.get("department_id"):
+        is_tl_user = False
+
+    if not (is_hr_user or is_boss_user or is_tl_user) and target_user_id != current_user["id"]:
+        raise HTTPException(
+            status_code=403, detail="Sie können einen Antrag nur für sich selbst stellen"
+        )
 
     days_count = _validate_period(
         payload.start_date, payload.end_date, payload.half_day_start, payload.half_day_end
@@ -710,26 +713,22 @@ def create_vacation(
     if overlap:
         raise _overlap_error(overlap)
 
-    # Ausgangsstatus entlang der Freigabekette:
-    #   - Mitarbeiter: immer `pending`, die Personalabteilung entscheidet zuerst.
-    #   - Personal: der Antrag hat Stufe 1 damit hinter sich; Urlaub geht an die
-    #     Leitung (`hr_approved`), Krankheit u. Ä. gelten sofort (`approved`).
-    #   - Leitung: darf direkt endgültig freigeben.
-    if is_manager_user:
+    if is_boss_user:
         default_status = "approved"
-    elif is_hr_user:
+    elif is_tl_user or is_hr_user:
         default_status = _next_status_after_hr(payload.type)
     else:
-        default_status = "pending"
+        # Wenn die Abteilung keinen Teamleiter hat, geht der Antrag direkt an die Geschäftsführung
+        has_tl = bool(_teamleiter_of_department(db, user.department_id))
+        default_status = "pending" if has_tl else _next_status_after_hr(payload.type)
 
     status = default_status
-    if payload.status in STATUSES and (is_hr_user or is_manager_user):
+    if payload.status in STATUSES and (is_tl_user or is_hr_user or is_boss_user):
         requested = payload.status
-        # Ohne Leitungsrecht lässt sich die zweite Stufe nicht überspringen.
-        if requested == "approved" and not is_manager_user and requires_manager_approval(payload.type):
+        if requested == "approved" and not is_boss_user and requires_manager_approval(payload.type):
             raise HTTPException(
                 status_code=403,
-                detail="Urlaub muss von der Leitung freigegeben werden",
+                detail="Urlaub muss von der Geschäftsführung freigegeben werden",
             )
         status = requested
 
@@ -746,7 +745,7 @@ def create_vacation(
         reason=payload.reason,
         substitute_id=payload.substitute_id,
     )
-    _stamp_status(vacation, status, current_user, is_hr_user, is_manager_user)
+    _stamp_status(vacation, status, current_user, is_tl_user, is_boss_user, is_hr_user)
     db.add(vacation)
     db.commit()
     db.refresh(vacation)
@@ -831,12 +830,17 @@ def update_vacation_status(
         raise HTTPException(status_code=404, detail="Запись не найдена")
 
     is_hr_user = is_hr(current_user, db)
-    is_manager_user = is_manager(current_user, db)
+    is_tl_user = is_teamleiter(current_user)
+    is_boss_user = is_boss(current_user)
     is_owner = vacation.user_id == current_user["id"]
+
+    # Teamleiter kann nur Anträge seiner eigenen Abteilung prüfen
+    if is_tl_user and vacation.department_id != current_user.get("department_id"):
+        is_tl_user = False
 
     _check_transition(
         vacation, payload.status,
-        is_owner=is_owner, hr=is_hr_user, manager=is_manager_user,
+        is_owner=is_owner, tl=is_tl_user, boss=is_boss_user, hr=is_hr_user,
     )
 
     # Wird ein stornierter oder abgelehnter Eintrag wieder aktiviert, muss der

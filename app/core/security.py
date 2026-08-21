@@ -309,7 +309,7 @@ def is_admin(user: Optional[Dict[str, Any]]) -> bool:
     """
     if not user:
         return False
-    return str(user.get("role", "")).lower().strip() == "admin"
+    return str(user.get("role", "")).lower().strip() in ("admin", "owner")
 
 def get_current_admin(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     """

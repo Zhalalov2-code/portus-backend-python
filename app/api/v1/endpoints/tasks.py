@@ -108,7 +108,7 @@ def get_all_tasks(
     # RESTRICT VISIBILITY AT THE DATABASE LEVEL
     # ---------------------------------------------------------
     user_role = current_user.get("role", "").lower()
-    if user_role != "admin":
+    if user_role not in ("admin", "owner"):
         user_id = current_user.get("id")
         # Сотрудники видят только свои задачи (назначенные им или созданные ими)
         query = query.filter(or_(Task.assignee_id == user_id, Task.creator_id == user_id))
@@ -164,7 +164,7 @@ def get_task_by_id(
 
     user_role = current_user.get("role", "").lower()
     user_id = current_user.get("id")
-    if user_role != "admin" and task.assignee_id != user_id and task.creator_id != user_id:
+    if user_role not in ("admin", "owner") and task.assignee_id != user_id and task.creator_id != user_id:
         raise HTTPException(status_code=403, detail="Доступ запрещен")
 
     _attach_relations(db, [task])
