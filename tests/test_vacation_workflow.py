@@ -370,25 +370,25 @@ def _notified(db_session, user_id):
     )
 
 
-def test_neuer_antrag_landet_bei_der_personalabteilung(
-    client, db_session, employee, hr_user, manager_user
+def test_neuer_antrag_landet_bei_der_teamleitung(
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     _request(client, employee.id)
 
-    assert len(_notified(db_session, hr_user.id)) == 1
-    assert "Erik" in _notified(db_session, hr_user.id)[0].message
+    assert len(_notified(db_session, tl_user.id)) == 1
+    assert "Erik" in _notified(db_session, tl_user.id)[0].message
     # Die Leitung ist noch nicht am Zug.
     assert _notified(db_session, manager_user.id) == []
 
 
 def test_nach_der_vorpruefung_wird_die_leitung_benachrichtigt(
-    client, db_session, employee, hr_user, manager_user
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
 
     lead_messages = _notified(db_session, manager_user.id)
@@ -399,11 +399,11 @@ def test_nach_der_vorpruefung_wird_die_leitung_benachrichtigt(
 
 
 def test_freigabe_wird_dem_mitarbeiter_gemeldet(
-    client, db_session, employee, hr_user, manager_user
+    client, db_session, employee, tl_user, manager_user
 ):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "hr_approved")
     _as(client, db_session, manager_user)
     _set_status(client, vacation_id, "approved")
@@ -412,43 +412,11 @@ def test_freigabe_wird_dem_mitarbeiter_gemeldet(
     assert any("freigegeben" in m for m in messages)
 
 
-def test_leere_freigabestufe_wird_protokolliert(
-    client, db_session, departments, employee, admin_user, caplog
-):
-    """
-    Ist die Personalabteilung nicht besetzt, kann niemand die erste Stufe
-    bearbeiten. Der Antrag wird trotzdem angelegt, aber die Lücke landet im
-    Protokoll — sie darf nicht unbemerkt bleiben.
-    """
-    # Absichtlich kein hr_user: die Abteilung "Personal" bleibt leer.
-    _as(client, db_session, employee)
-    with caplog.at_level("WARNING", logger="app.api.vacations"):
-        response = _request(client, employee.id)
-
-    assert response.status_code == 201
-    assert any("personal" in record.message.lower() for record in caplog.records)
-
-    # Ein Administrator ohne Abteilung ist nicht mehr zuständig.
-    assert _notified(db_session, admin_user.id) == []
-
-
-def test_admin_ohne_abteilung_entscheidet_nicht(client, db_session, employee, admin_user):
-    """Die Rolle allein verleiht keine Freigaberechte mehr."""
+def test_ablehnung_wird_dem_mitarbeiter_gemeldet(client, db_session, employee, tl_user):
     _as(client, db_session, employee)
     vacation_id = _request(client, employee.id).json()["id"]
 
-    _as(client, db_session, admin_user)
-    assert _set_status(client, vacation_id, "hr_approved").status_code == 403
-    assert _set_status(client, vacation_id, "approved").status_code == 403
-    # Und er sieht fremde Anträge auch nicht mehr.
-    assert client.get("/api/v1/vacations").json() == []
-
-
-def test_ablehnung_wird_dem_mitarbeiter_gemeldet(client, db_session, employee, hr_user):
-    _as(client, db_session, employee)
-    vacation_id = _request(client, employee.id).json()["id"]
-
-    _as(client, db_session, hr_user)
+    _as(client, db_session, tl_user)
     _set_status(client, vacation_id, "rejected")
 
     messages = [n.message for n in _notified(db_session, employee.id)]

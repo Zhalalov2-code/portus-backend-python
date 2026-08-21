@@ -854,7 +854,7 @@ def update_vacation_status(
 
     _stamp_status(
         vacation, payload.status, current_user,
-        is_hr_user, is_manager_user, comment=payload.approver_comment,
+        tl=is_tl_user, boss=is_boss_user, hr=is_hr_user, comment=payload.approver_comment,
     )
 
     db.commit()
