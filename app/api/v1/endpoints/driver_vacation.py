@@ -4,7 +4,7 @@ from app.models.driver_vacation import DriverVacation
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import select, and_
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_current_subject
 from app.services.redis_broadcaster import broadcaster, entity_event
 from datetime import timedelta, date
 
@@ -24,9 +24,11 @@ ACTIVE_STATUSES = [
 def create_driver_vacation(
     payload: VacationCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)):
+    subject: dict = Depends(get_current_subject)):
     
-    user_id = current_user.get("id")
+    if subject.get("type") != "fahrer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
+    user_id = subject["data"].get("id_fahrer")
 
     # Проверка 1: нет ли у самого водителя уже активной заявки на эти даты
     own_overlap_query = select(DriverVacation).where(
@@ -87,8 +89,10 @@ def create_driver_vacation(
 
 
 @router.get('/my-vacations', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
-def get_my_vacations(current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    user_id = current_user.get("id")
+def get_my_vacations(subject: dict = Depends(get_current_subject), db: Session = Depends(get_db)):
+    if subject.get("type") != "fahrer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
+    user_id = subject["data"].get("id_fahrer")
     return db.scalars(select(DriverVacation).where(DriverVacation.id_fahrer == user_id))
 
 @router.get('/all-driver-vacation', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
@@ -204,8 +208,10 @@ def boss_decide(vacation_id: int, decision: VacationDecision, db: Session = Depe
     return vacation
 
 @router.post('/{vacation_id}/cancel', status_code=status.HTTP_200_OK, response_model=VacationResponse)
-def cancel_vacation(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
-    user_id = current_user.get("id")
+def cancel_vacation(vacation_id: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    if subject.get("type") != "fahrer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
+    user_id = subject["data"].get("id_fahrer")
     vacation = db.get(DriverVacation, vacation_id)
     if not vacation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
@@ -280,8 +286,10 @@ def reject_vacation_by_boss(vacation_id: int, db: Session = Depends(get_db), cur
     return vacation
 
 @router.delete('/{vacation_id}', status_code=status.HTTP_200_OK)
-def delete_vacation(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
-    user_id = current_user.get("id")
+def delete_vacation(vacation_id: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    if subject.get("type") != "fahrer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
+    user_id = subject["data"].get("id_fahrer")
     vacation = db.get(DriverVacation, vacation_id)
     if not vacation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
@@ -300,8 +308,10 @@ def delete_vacation(vacation_id: int, db: Session = Depends(get_db), current_use
     return {"message": "Заявка удалена"}
 
 @router.put('/{vacation_id}')
-def edit_vacation(vacation_id: int, payload: VacationCreate, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
-    user_id = current_user.get("id")
+def edit_vacation(vacation_id: int, payload: VacationCreate, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    if subject.get("type") != "fahrer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
+    user_id = subject["data"].get("id_fahrer")
     vacation = db.get(DriverVacation, vacation_id)
     
     if not vacation:
