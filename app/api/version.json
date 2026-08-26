@@ -1,0 +1,6 @@
+{
+    "latestVersion": "1.1.0",
+    "apkUrl": "https://portusappapi.portus-logistics.de/portusAdminApi/api/downloads/DriverPortal.apk",
+    "forceUpdate": false,
+    "releaseNotes": "Добавлена новая система обновлений.\nИсправлены баги и улучшена производительность."
+}

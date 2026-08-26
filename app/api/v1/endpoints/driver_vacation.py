@@ -1,0 +1,325 @@
+from fastapi import APIRouter, HTTPException, status, Depends
+from app.schemas.driver_vacation import VacationCreate, VacationResponse, BlockedDatesResponse, VacationDecision
+from app.models.driver_vacation import DriverVacation
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import select, and_
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.services.redis_broadcaster import broadcaster, entity_event
+from datetime import timedelta, date
+
+router = APIRouter()
+
+MAX_DRIVERS_PER_DAY = 3
+
+ACTIVE_STATUSES = [
+    'pending_teamlead',
+    'pending_boss',
+    'approved'
+]
+
+
+
+@router.post('', response_model=VacationResponse, status_code=status.HTTP_201_CREATED)
+def create_driver_vacation(
+    payload: VacationCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)):
+    
+    user_id = current_user.get("id")
+
+    # Проверка 1: нет ли у самого водителя уже активной заявки на эти даты
+    own_overlap_query = select(DriverVacation).where(
+        and_(
+         DriverVacation.id_fahrer == user_id,
+         DriverVacation.start_date <= payload.end_date,
+         DriverVacation.end_date >= payload.start_date,
+         DriverVacation.status.in_(ACTIVE_STATUSES)
+        )
+    )
+
+    own_overlap = db.scalar(own_overlap_query)
+    if own_overlap:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "У вас уже есть актиавная заявка на отпуск")
+    
+    # Проверка 2: загружаем все пересекающиеся заявки других водителе
+    overlap_query = select(DriverVacation).where(
+        and_(
+            DriverVacation.status.in_(ACTIVE_STATUSES),
+            DriverVacation.start_date <= payload.end_date,
+            DriverVacation.end_date >= payload.start_date    
+        )
+    )
+
+    existing_vacations = db.scalars(overlap_query).all()
+
+    # Проверка 3: поденный подсчет занятых мест
+    blocked_dates: list[str] = []
+    current_day = payload.start_date
+
+    while current_day <= payload.end_date:
+        count = sum(1 for v in existing_vacations if v.start_date <= current_day <= v.end_date) 
+        if count >= MAX_DRIVERS_PER_DAY:
+            blocked_dates.append(current_day.isoformat())
+        current_day += timedelta(days=1)
+
+    if blocked_dates:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail = f"На выбранные даты уже есть заявки {blocked_dates}, превышен лимит в 3 человека.")
+
+    new_vacation = DriverVacation(
+        id_fahrer = user_id,
+        start_date = payload.start_date,
+        end_date = payload.end_date,
+        driver_comment = payload.driver_comment,
+        status = "pending_teamlead"
+    )
+
+    db.add(new_vacation)
+    db.commit()
+    db.refresh(new_vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "created", id=new_vacation.id, fahrer_id=user_id)
+    )
+
+    return new_vacation
+
+
+@router.get('/my-vacations', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
+def get_my_vacations(current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    user_id = current_user.get("id")
+    return db.scalars(select(DriverVacation).where(DriverVacation.id_fahrer == user_id))
+
+@router.get('/all-driver-vacation', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
+def get_all_vacations(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    query = select(DriverVacation).options(joinedload(DriverVacation.fahrer))
+    
+    role = current_user.get("role", "").lower()
+    
+    if role == "owner":
+        query = query.where(DriverVacation.status != "pending_teamlead")
+    elif role == "teamleiter":
+        pass 
+    else:
+        query = query.where(DriverVacation.status == "approved")
+        
+    return db.scalars(query)
+
+
+@router.get('/blocked-dates', response_model=BlockedDatesResponse, status_code=status.HTTP_200_OK)
+def get_blocked_dates(
+    start_date: date,
+    end_date: date,
+    db: Session = Depends(get_db)):  
+
+    if end_date < start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Конечная дата не может быть раньше начальной")
+
+    # Проверка пересекающиеся заявки
+    overlap_query = select(DriverVacation).where(
+        and_(
+            DriverVacation.status.in_(ACTIVE_STATUSES),
+            DriverVacation.start_date <= end_date,
+            DriverVacation.end_date >= start_date    
+        )
+    )
+
+    existing_vacations = db.scalars(overlap_query).all()
+
+    blocked_dates: list[str] = []
+    current_day = start_date
+
+    while current_day <= end_date:
+        count = sum(1 for v in existing_vacations if v.start_date <= current_day <= v.end_date) 
+        if count >= MAX_DRIVERS_PER_DAY:
+            blocked_dates.append(current_day.isoformat())
+        current_day += timedelta(days=1)
+
+    return BlockedDatesResponse(blocked_dates=blocked_dates, max_limit_per_days=MAX_DRIVERS_PER_DAY)
+
+
+@router.post('/{vacation_id}/teamlead_decision', status_code=status.HTTP_200_OK, response_model=VacationResponse)
+def teamlead_decide(vacation_id: int, decision: VacationDecision, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    role = current_user.get("role", "").lower()
+    if role not in ["owner", "teamleiter"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+
+    # Проверка что заявка еще в статусе pending_teamlead
+    if vacation.status != "pending_teamlead":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
+    
+    vacation.teamlead_id = current_user.get("id")
+    vacation.teamlead_comment = "Одобрено Тимлидом"
+
+    if decision.action == "approve":
+        vacation.status = "pending_boss"
+    else:
+        vacation.status = "rejected_by_teamlead"
+
+    db.commit()
+    db.refresh(vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id, status=vacation.status)
+    )
+
+    return vacation
+    
+@router.post('/{vacation_id}/boss-decision', status_code=status.HTTP_200_OK, response_model=VacationResponse)
+def boss_decide(vacation_id: int, decision: VacationDecision, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    role = current_user.get("role", "").lower()
+    if role != "owner":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+
+    # Проверка что заявка еще в статусе pending_boss
+    if vacation.status != "pending_boss":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
+    
+    vacation.boss_id = current_user.get("id")
+    vacation.boss_comment = 'Одобрено руководством'
+
+    if decision.action == "approve":
+        vacation.status = "approved"
+    else:
+        vacation.status = "rejected_boss"
+
+    db.commit()
+    db.refresh(vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id, status=vacation.status)
+    )
+
+    return vacation
+
+@router.post('/{vacation_id}/cancel', status_code=status.HTTP_200_OK, response_model=VacationResponse)
+def cancel_vacation(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    user_id = current_user.get("id")
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+    
+    if vacation.id_fahrer != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на отмену этой заявки")
+    
+    if vacation.status != "approved":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя отменить заявку в текущем статусе {vacation.status}")
+    
+    vacation.status = "cancelled"
+    db.commit()
+    db.refresh(vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id, status=vacation.status)
+    )
+    
+    return vacation
+
+@router.post('/{vacation_id}/reject_by_teamleader')
+def reject_vacation_by_teamlead(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    role = current_user.get("role", "").lower()
+    if role not in ["owner", "teamleiter"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+    
+    if vacation.status != "pending_teamlead":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
+    
+    vacation.teamlead_id = current_user.get("id")
+    vacation.teamlead_comment = "Отклонено Тимлидом"
+    vacation.status = "rejected_by_teamlead"
+    db.commit()
+    db.refresh(vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id, status=vacation.status)
+    )
+    
+    return vacation
+
+@router.post('/{vacation_id}/reject_by_boss')
+def reject_vacation_by_boss(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    role = current_user.get("role", "").lower()
+    if role != "owner":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещен")
+
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+    
+    if vacation.status != "pending_boss":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
+    
+    vacation.boss_id = current_user.get("id")
+    vacation.boss_comment = "Отклонено руководством"
+    vacation.status = "rejected_by_boss"
+    db.commit()
+    db.refresh(vacation)
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id, status=vacation.status)
+    )
+    
+    return vacation
+
+@router.delete('/{vacation_id}', status_code=status.HTTP_200_OK)
+def delete_vacation(vacation_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    user_id = current_user.get("id")
+    vacation = db.get(DriverVacation, vacation_id)
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+    
+    if vacation.id_fahrer != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на удаление этой заявки")
+    
+    db.delete(vacation)
+    db.commit()
+
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "deleted", id=vacation.id)
+    )
+    
+    return {"message": "Заявка удалена"}
+
+@router.put('/{vacation_id}')
+def edit_vacation(vacation_id: int, payload: VacationCreate, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    user_id = current_user.get("id")
+    vacation = db.get(DriverVacation, vacation_id)
+    
+    if not vacation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
+
+    if vacation.id_fahrer != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на редактирование этой заявки")
+    
+    vacation.start_date = payload.start_date
+    vacation.end_date = payload.end_date
+    vacation.driver_comment = payload.driver_comment
+
+    db.commit()
+    db.refresh(vacation)
+    
+    broadcaster.publish_sync(
+        "driver_vacation",
+        entity_event("driver_vacation", "updated", id=vacation.id)
+    )
+    
+    return vacation

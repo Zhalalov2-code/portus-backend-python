@@ -15,6 +15,7 @@ from app.models.user import User, UserModuleAccess
 from app.models.vacation import Vacation, VacationEntitlement
 from app.models.vehicle import Chassi, Lkw, VehicleHistory
 from app.models.vehicle_message import FilesChassi, FilesLkw, MessageChassi, MessageLkw
+from app.models.driver_vacation import DriverVacation
 
 __all__ = [
     "User",
@@ -43,4 +44,5 @@ __all__ = [
     "MessageChassi",
     "FilesLkw",
     "FilesChassi",
+    "DriverVacation",
 ]

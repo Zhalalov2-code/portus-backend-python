@@ -45,7 +45,7 @@ async def websocket_endpoint(
             kind = "dashboard" if subject["type"] == "user" else "fahrer"
             channels: set[str] | None = None
             if kind == "fahrer":
-                channels = set()
+                channels = {'driver_vacation'}
                 data = subject["data"]
                 if data.get("lkw"):
                     ids = db.execute(
