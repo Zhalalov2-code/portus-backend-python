@@ -68,7 +68,7 @@ def boss_user(db_session):
 
 @pytest.fixture
 def driver_token(db_session, driver_user):
-    return issue_token(db_session, subject_type="user", subject_id=driver_user.id)
+    return issue_token(db_session, subject_type="fahrer", subject_id=driver_user.id)
 
 @pytest.fixture
 def teamlead_token(db_session, teamlead_user):

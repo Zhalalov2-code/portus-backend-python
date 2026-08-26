@@ -56,13 +56,13 @@ def create_driver_vacation(
     existing_vacations = db.scalars(overlap_query).all()
 
     # Проверка 3: поденный подсчет занятых мест
-    blocked_dates: list[str] = []
+    blocked_dates: list[date] = []
     current_day = payload.start_date
 
     while current_day <= payload.end_date:
         count = sum(1 for v in existing_vacations if v.start_date <= current_day <= v.end_date) 
         if count >= MAX_DRIVERS_PER_DAY:
-            blocked_dates.append(current_day.isoformat())
+            blocked_dates.append(current_day)
         current_day += timedelta(days=1)
 
     if blocked_dates:
@@ -96,10 +96,17 @@ def get_my_vacations(subject: dict = Depends(get_current_subject), db: Session =
     return db.scalars(select(DriverVacation).where(DriverVacation.id_fahrer == user_id))
 
 @router.get('/all-driver-vacation', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
-def get_all_vacations(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def get_all_vacations(db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
     query = select(DriverVacation).options(joinedload(DriverVacation.fahrer))
-    
-    role = current_user.get("role", "").lower()
+
+    if subject.get("type") == "fahrer":
+        query = query.where(
+            DriverVacation.id_fahrer == subject["data"]["id_fahrer"],
+            DriverVacation.status == "approved",
+        )
+        return db.scalars(query)
+
+    role = subject["data"].get("role", "").lower()
     
     if role == "owner":
         query = query.where(DriverVacation.status != "pending_teamlead")
@@ -131,16 +138,16 @@ def get_blocked_dates(
 
     existing_vacations = db.scalars(overlap_query).all()
 
-    blocked_dates: list[str] = []
+    blocked_dates: list[date] = []
     current_day = start_date
 
     while current_day <= end_date:
         count = sum(1 for v in existing_vacations if v.start_date <= current_day <= v.end_date) 
         if count >= MAX_DRIVERS_PER_DAY:
-            blocked_dates.append(current_day.isoformat())
+            blocked_dates.append(current_day)
         current_day += timedelta(days=1)
 
-    return BlockedDatesResponse(blocked_dates=blocked_dates, max_limit_per_days=MAX_DRIVERS_PER_DAY)
+    return BlockedDatesResponse(blocked_dates=blocked_dates, max_limit_per_day=MAX_DRIVERS_PER_DAY)
 
 
 @router.post('/{vacation_id}/teamlead_decision', status_code=status.HTTP_200_OK, response_model=VacationResponse)
