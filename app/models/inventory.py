@@ -29,12 +29,10 @@ class InventoryItem(Base):
     __tablename__ = "inventory_items"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
-    sku: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("inventory_categories.id"), nullable=False)
     unit_id: Mapped[int] = mapped_column(ForeignKey("inventory_units.id"), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    manufacturer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     min_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
     current_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, nullable=False)
     is_active: Mapped[int] = mapped_column(SmallInteger, default=1, index=True)

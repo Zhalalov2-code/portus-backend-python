@@ -27,12 +27,10 @@ class InventoryCategoryOut(InventoryCategoryBase):
     model_config = ConfigDict(from_attributes=True)
 
 class InventoryItemBase(BaseModel):
-    sku: str | None = None
     name: str
     category_id: int
     unit_id: int
     description: str | None = None
-    manufacturer: str | None = None
     min_quantity: Decimal | None = None
     is_active: int = 1
 
@@ -40,12 +38,10 @@ class InventoryItemCreate(InventoryItemBase):
     current_quantity: Decimal = Decimal("0.000")
 
 class InventoryItemUpdate(BaseModel):
-    sku: str | None = None
     name: str | None = None
     category_id: int | None = None
     unit_id: int | None = None
     description: str | None = None
-    manufacturer: str | None = None
     min_quantity: Decimal | None = None
     is_active: int | None = None
 
@@ -176,7 +172,6 @@ class InventoryTransactionOut(InventoryTransactionBase):
 
     # Flattened fields the journal view reads directly.
     item_name: str | None = None
-    item_sku: str | None = None
     category_id: int | None = None
     unit_code: str | None = None
     user_name: str | None = None

@@ -72,6 +72,7 @@ def create_driver_vacation(
         id_fahrer = user_id,
         start_date = payload.start_date,
         end_date = payload.end_date,
+        count_day_vacation = payload.count_day_vacation,
         driver_comment = payload.driver_comment,
         status = "pending_teamlead"
     )

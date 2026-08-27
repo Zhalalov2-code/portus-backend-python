@@ -101,11 +101,9 @@ def get_inventory_items(
         # doesn't match everything.
         term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{term}%"
-        conditions.append(or_(
-            InventoryItem.name.like(pattern, escape="\\"),
-            InventoryItem.sku.like(pattern, escape="\\"),
-            InventoryItem.manufacturer.like(pattern, escape="\\"),
-        ))
+        conditions.append(
+            InventoryItem.name.like(pattern, escape="\\")
+        )
     if category_id is not None:
         conditions.append(InventoryItem.category_id == category_id)
     if unit_id is not None:
@@ -180,11 +178,6 @@ def create_inventory_item(payload: InventoryItemCreate, db: Session = Depends(ge
     """
     Create a new inventory item.
     """
-    if payload.sku:
-        existing = db.query(InventoryItem).filter(InventoryItem.sku == payload.sku, InventoryItem.is_active == 1).first()
-        if existing:
-            raise HTTPException(status_code=400, detail="Артикул (SKU) уже используется активной позицией")
-
     item = InventoryItem(**payload.model_dump())
     item.created_by = current_user["id"]
     item.updated_by = current_user["id"]
@@ -212,11 +205,6 @@ def update_inventory_item(item_id: int, payload: InventoryItemUpdate, db: Sessio
             status_code=403,
             detail="Только администратор может активировать или деактивировать позицию"
         )
-
-    if "sku" in update_data and update_data["sku"] and update_data["sku"] != item.sku:
-        existing = db.query(InventoryItem).filter(InventoryItem.sku == update_data["sku"], InventoryItem.is_active == 1).first()
-        if existing:
-            raise HTTPException(status_code=400, detail="Артикул (SKU) уже используется")
 
     for field, value in update_data.items():
         setattr(item, field, value)
@@ -396,7 +384,6 @@ def _query_transactions(
         db.query(
             InventoryTransaction,
             InventoryItem.name,
-            InventoryItem.sku,
             InventoryItem.category_id,
             InventoryUnit.code,
             User.name,
@@ -433,10 +420,9 @@ def _query_transactions(
     )
 
     result = []
-    for tx, item_name, item_sku, item_category_id, unit_code, user_name, user_lastname in rows:
+    for tx, item_name, item_category_id, unit_code, user_name, user_lastname in rows:
         out = InventoryTransactionOut.model_validate(tx)
         out.item_name = item_name
-        out.item_sku = item_sku
         out.category_id = item_category_id
         out.unit_code = unit_code
         out.user_name = user_name

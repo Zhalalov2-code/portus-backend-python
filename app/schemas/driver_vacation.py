@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class VacationCreate(BaseModel):    
     start_date: date = Field(..., description='Дата начала отпуска') 
     end_date: date = Field(..., description='Дата окончания отпуска')
+    count_day_vacation: int = Field(..., description='Количество дней отпуска')
     driver_comment: str = Field(None, max_length= 500, description='Комментарий водителя')    
 
     @model_validator(mode="after")
@@ -13,6 +14,11 @@ class VacationCreate(BaseModel):
             raise ValueError("Дата окончания отпуска должна быть позже даты начала отпуска")
         if self.start_date < date.today():
             raise ValueError("Дата начала отпуска не может быть в прошлом")
+        if self.count_day_vacation < 1:
+            raise ValueError("Количество дней отпуска должно быть не менее 1")
+        calendar_days = (self.end_date - self.start_date).days + 1
+        if self.count_day_vacation > calendar_days:
+            raise ValueError(f"Количество дней отпуска не может превышать количество календарных дней {calendar_days}")
         return self
 
 
@@ -34,6 +40,7 @@ class VacationResponse(BaseModel):
     id_fahrer: int
     start_date: date
     end_date: date
+    count_day_vacation: int
     status: str
     driver_comment: Optional[str] = None
     
@@ -53,7 +60,3 @@ class VacationResponse(BaseModel):
 class BlockedDatesResponse(BaseModel):
     max_limit_per_day: int = Field(default=3, ge=0, le=10, description="Максимальное количество водителей в отпуске в один день")
     blocked_dates: List[date] = Field(..., description='Список заблокированных дат')
-
-    
-    
-

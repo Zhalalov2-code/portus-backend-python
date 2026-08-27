@@ -14,6 +14,7 @@ class DriverVacation(Base):
     id_fahrer: Mapped[int] = mapped_column(ForeignKey("fahrer.id_fahrer"), nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    count_day_vacation: Mapped[int] = mapped_column(nullable=False)
     driver_comment: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     status: Mapped[str] = mapped_column(default="pending_teamlead", nullable=False)
     teamlead_id: Mapped[Optional[int]] = mapped_column(nullable=True)

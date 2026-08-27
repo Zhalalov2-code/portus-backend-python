@@ -17,14 +17,12 @@ def test_create_item(admin_client, inventory_setup):
         "name": "Steel Pipes",
         "category_id": inventory_setup["category_id"],
         "unit_id": inventory_setup["unit_id"],
-        "sku": "SP-100",
         "min_quantity": "100.000",
         "current_quantity": "0.000"
     })
     
     assert response.status_code == 201
     assert response.json()["name"] == "Steel Pipes"
-    assert response.json()["sku"] == "SP-100"
 
 def test_get_items(admin_client, inventory_setup):
     admin_client.post("/api/v1/inventory/items", json={
