@@ -83,6 +83,7 @@ def test_create_and_get_my_vacations(client, driver_token):
     payload = {
         "start_date": next_week.isoformat(),
         "end_date": next_week_end.isoformat(),
+        "count_day_vacation": 5,
         "driver_comment": "Vacation test"
     }
     response = client.post("/api/v1/driver-vacations", json=payload, headers=headers)
@@ -113,7 +114,7 @@ def test_rbac_get_all_vacations(client, driver_token, teamlead_token, boss_token
 
 def test_teamlead_decide_rbac(client, driver_token, teamlead_token, boss_token):
     # Setup vacation
-    payload = {"start_date": next_week.isoformat(), "end_date": next_week_end.isoformat(), "driver_comment": ""}
+    payload = {"start_date": next_week.isoformat(), "end_date": next_week_end.isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id = resp.json()["id"]
 
@@ -128,7 +129,7 @@ def test_teamlead_decide_rbac(client, driver_token, teamlead_token, boss_token):
     assert resp.json()["status"] == "pending_boss"
 
 def test_boss_decide_rbac(client, driver_token, teamlead_token, boss_token):
-    payload = {"start_date": (next_week + timedelta(days=30)).isoformat(), "end_date": (next_week_end + timedelta(days=30)).isoformat(), "driver_comment": ""}
+    payload = {"start_date": (next_week + timedelta(days=30)).isoformat(), "end_date": (next_week_end + timedelta(days=30)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id = resp.json()["id"]
 
@@ -151,7 +152,7 @@ def test_boss_decide_rbac(client, driver_token, teamlead_token, boss_token):
 
 def test_reject_by_teamlead_and_boss(client, driver_token, teamlead_token, boss_token):
     # Test Teamlead Reject
-    payload = {"start_date": (next_week + timedelta(days=60)).isoformat(), "end_date": (next_week_end + timedelta(days=60)).isoformat(), "driver_comment": ""}
+    payload = {"start_date": (next_week + timedelta(days=60)).isoformat(), "end_date": (next_week_end + timedelta(days=60)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id_1 = resp.json()["id"]
 
@@ -163,7 +164,7 @@ def test_reject_by_teamlead_and_boss(client, driver_token, teamlead_token, boss_
     assert resp.json()["status"] == "rejected_by_teamlead"
 
     # Test Boss Reject
-    payload2 = {"start_date": (next_week + timedelta(days=90)).isoformat(), "end_date": (next_week_end + timedelta(days=90)).isoformat(), "driver_comment": ""}
+    payload2 = {"start_date": (next_week + timedelta(days=90)).isoformat(), "end_date": (next_week_end + timedelta(days=90)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload2, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id_2 = resp.json()["id"]
 
@@ -177,7 +178,7 @@ def test_reject_by_teamlead_and_boss(client, driver_token, teamlead_token, boss_
     assert resp.json()["status"] == "rejected_by_boss"
 
 def test_cancel_vacation(client, driver_token, teamlead_token, boss_token):
-    payload = {"start_date": (next_week + timedelta(days=120)).isoformat(), "end_date": (next_week_end + timedelta(days=120)).isoformat(), "driver_comment": ""}
+    payload = {"start_date": (next_week + timedelta(days=120)).isoformat(), "end_date": (next_week_end + timedelta(days=120)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id = resp.json()["id"]
 
@@ -192,11 +193,11 @@ def test_cancel_vacation(client, driver_token, teamlead_token, boss_token):
     assert resp.json()["status"] == "cancelled"
 
 def test_edit_vacation(client, driver_token):
-    payload = {"start_date": (next_week + timedelta(days=150)).isoformat(), "end_date": (next_week_end + timedelta(days=150)).isoformat(), "driver_comment": ""}
+    payload = {"start_date": (next_week + timedelta(days=150)).isoformat(), "end_date": (next_week_end + timedelta(days=150)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id = resp.json()["id"]
 
-    edit_payload = {"start_date": (next_week + timedelta(days=151)).isoformat(), "end_date": (next_week_end + timedelta(days=151)).isoformat(), "driver_comment": "edited"}
+    edit_payload = {"start_date": (next_week + timedelta(days=151)).isoformat(), "end_date": (next_week_end + timedelta(days=151)).isoformat(), "count_day_vacation": 5, "driver_comment": "edited"}
     resp = client.put(f"/api/v1/driver-vacations/{vac_id}", json=edit_payload, headers={"Authorization": f"Bearer {driver_token}"})
     assert resp.status_code == 200
     
@@ -206,7 +207,7 @@ def test_edit_vacation(client, driver_token):
     assert vac["driver_comment"] == "edited"
 
 def test_delete_vacation(client, driver_token):
-    payload = {"start_date": (next_week + timedelta(days=180)).isoformat(), "end_date": (next_week_end + timedelta(days=180)).isoformat(), "driver_comment": ""}
+    payload = {"start_date": (next_week + timedelta(days=180)).isoformat(), "end_date": (next_week_end + timedelta(days=180)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
     resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
     vac_id = resp.json()["id"]
 
