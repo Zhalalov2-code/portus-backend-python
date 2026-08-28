@@ -1,8 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+import os
+
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -100,6 +103,20 @@ for _uploads_prefix in (
         include_in_schema=False,
     )
 
+os.makedirs('app/api/downloads', exist_ok=True)
+
+app.mount(
+    PROJECT_PREFIX + '/api/downloads',
+    StaticFiles(directory='app/api/downloads'),
+    name='downloads'
+)
+
+@app.get(PROJECT_PREFIX + '/api/v1/version.json', tags=['App Version'])
+def get_version_json():
+    path = 'app/api/v1/version.json'
+    if os.path.exists(path):
+        return FileResponse(path)
+    return JSONResponse(status_code=404, content={"error": "Version file not found"})
 
 @app.get(PROJECT_PREFIX + "/", tags=["Health"])
 @app.get(PROJECT_PREFIX + "/health", tags=["Health"])
