@@ -26,11 +26,19 @@ def create_driver_vacation(
     db: Session = Depends(get_db),
     subject: dict = Depends(get_current_subject)):
     
-    if subject.get("type") != "fahrer":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
-    user_id = subject["data"].get("id_fahrer")
+    # 1. Проверка авторизации
+    role = subject.get("data", {}).get("role", "").lower()
+    
+    if subject.get("type") == "fahrer":
+        user_id = subject["data"].get("id_fahrer")
+    elif subject.get("type") == "user" and role in ["owner", "teamleiter"]:
+        if not payload.id_fahrer:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Менеджер должен указать id_fahrer")
+        user_id = payload.id_fahrer
+    else:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав на создание отпуска")
 
-    # Проверка 1: нет ли у самого водителя уже активной заявки на эти даты
+    # Проверка 1: нет ли у водителя уже активной заявки на эти даты
     own_overlap_query = select(DriverVacation).where(
         and_(
          DriverVacation.id_fahrer == user_id,
@@ -42,9 +50,9 @@ def create_driver_vacation(
 
     own_overlap = db.scalar(own_overlap_query)
     if own_overlap:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "У вас уже есть актиавная заявка на отпуск")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "У водителя уже есть активная заявка на отпуск")
     
-    # Проверка 2: загружаем все пересекающиеся заявки других водителе
+    # Проверка 2: загружаем все пересекающиеся заявки других водителей
     overlap_query = select(DriverVacation).where(
         and_(
             DriverVacation.status.in_(ACTIVE_STATUSES),
@@ -66,7 +74,7 @@ def create_driver_vacation(
         current_day += timedelta(days=1)
 
     if blocked_dates:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail = f"На выбранные даты уже есть заявки {blocked_dates}, превышен лимит в 3 человека.")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail = f"На выбранные даты уже есть заявки {blocked_dates}, превышен лимит в {MAX_DRIVERS_PER_DAY} человека.")
 
     new_vacation = DriverVacation(
         id_fahrer = user_id,
@@ -295,15 +303,19 @@ def reject_vacation_by_boss(vacation_id: int, db: Session = Depends(get_db), cur
 
 @router.delete('/{vacation_id}', status_code=status.HTTP_200_OK)
 def delete_vacation(vacation_id: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
-    if subject.get("type") != "fahrer":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
-    user_id = subject["data"].get("id_fahrer")
+    role = subject.get("data", {}).get("role", "").lower()
+    
+    if subject.get("type") != "fahrer" and role not in ["owner", "teamleiter"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав на удаление отпуска")
+        
     vacation = db.get(DriverVacation, vacation_id)
     if not vacation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Заявка не найдена")
     
-    if vacation.id_fahrer != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на удаление этой заявки")
+    if subject.get("type") == "fahrer":
+        user_id = subject["data"].get("id_fahrer")
+        if vacation.id_fahrer != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на удаление этой заявки")
     
     db.delete(vacation)
     db.commit()

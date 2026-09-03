@@ -17,7 +17,7 @@ def test_key_layout():
     # Раскладка ключей повторяет старую папку uploads/, чтобы уже залитые в
     # бакет файлы резолвились по тем же именам, что лежат в БД.
     assert storage.build_key("lkw", "a.jpg") == "lkw/a.jpg"
-    assert storage.build_key("documents", "doc_1.pdf") == "documents/doc_1.pdf"
+    assert storage.build_key("transport_documents", "doc_1.pdf") == "transport_documents/doc_1.pdf"
 
 
 def test_missing_settings_reports_empty_vars(monkeypatch):
@@ -48,7 +48,7 @@ def test_delete_logs_when_key_is_skipped(b2, caplog):
     # Строку из БД вызывающий уже удалил — молчаливый пропуск оставил бы объект
     # в бакете без следа в логах.
     with caplog.at_level("WARNING"):
-        storage.delete("documents", "../secret")
+        storage.delete("transport_documents", "../secret")
     assert "Пропущено удаление" in caplog.text
 
 
@@ -60,9 +60,9 @@ def test_save_upload_rejects_unknown_kind(b2):
 
 def test_save_upload_puts_object_in_bucket(b2):
     storage.save_upload(
-        io.BytesIO(b"hello"), "documents", "doc_1.pdf", max_size=1024, content_type="application/pdf"
+        io.BytesIO(b"hello"), "transport_documents", "doc_1.pdf", max_size=1024, content_type="application/pdf"
     )
-    body, extra = b2.objects[("portus-test", "documents/doc_1.pdf")]
+    body, extra = b2.objects[("portus-test", "transport_documents/doc_1.pdf")]
     assert body == b"hello"
     assert extra["ContentType"] == "application/pdf"
 
@@ -77,14 +77,14 @@ def test_save_upload_handles_large_file_via_spool(b2):
 
 
 def test_delete_removes_object(b2):
-    storage.save_upload(io.BytesIO(b"x"), "documents", "doc_1.pdf", max_size=1024)
-    storage.delete("documents", "doc_1.pdf")
-    assert b2.deleted == [("portus-test", "documents/doc_1.pdf")]
+    storage.save_upload(io.BytesIO(b"x"), "transport_documents", "doc_1.pdf", max_size=1024)
+    storage.delete("transport_documents", "doc_1.pdf")
+    assert b2.deleted == [("portus-test", "transport_documents/doc_1.pdf")]
     assert b2.objects == {}
 
 
 def test_delete_ignores_unsafe_name(b2):
-    storage.delete("documents", "../secret")
+    storage.delete("transport_documents", "../secret")
     assert b2.deleted == []
 
 

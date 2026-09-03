@@ -2,7 +2,8 @@ from datetime import date, datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-class VacationCreate(BaseModel):    
+class VacationCreate(BaseModel):
+    id_fahrer: Optional[int] = Field(None, description='ID водителя (обязательно при создании менеджером)')
     start_date: date = Field(..., description='Дата начала отпуска') 
     end_date: date = Field(..., description='Дата окончания отпуска')
     count_day_vacation: int = Field(..., description='Количество дней отпуска')

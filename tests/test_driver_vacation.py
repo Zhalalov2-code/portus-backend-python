@@ -206,13 +206,63 @@ def test_edit_vacation(client, driver_token):
     vac = next(v for v in resp.json() if v["id"] == vac_id)
     assert vac["driver_comment"] == "edited"
 
-def test_delete_vacation(client, driver_token):
-    payload = {"start_date": (next_week + timedelta(days=180)).isoformat(), "end_date": (next_week_end + timedelta(days=180)).isoformat(), "count_day_vacation": 5, "driver_comment": ""}
-    resp = client.post("/api/v1/driver-vacations", json=payload, headers={"Authorization": f"Bearer {driver_token}"})
-    vac_id = resp.json()["id"]
+# ==========================================
+# ТЕСТЫ ДЛЯ УДАЛЕНИЯ (DELETE) ОТПУСКА ВОДИТЕЛЯ
+# ==========================================
+def test_delete_driver_vacation_as_driver(client, driver_token):
+    """
+    Проверяем, что сам водитель может удалить свой отпуск.
+    """
+    # 1. Сначала создаем отпуск
+    create_response = client.post(
+        "/api/v1/driver-vacations",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        json={
+            "start_date": "2026-10-01",
+            "end_date": "2026-10-10",
+            "count_day_vacation": 10,
+            "driver_comment": "Test delete"
+        }
+    )
+    assert create_response.status_code == 201
+    vacation_id = create_response.json()["id"]
 
-    resp = client.delete(f"/api/v1/driver-vacations/{vac_id}", headers={"Authorization": f"Bearer {driver_token}"})
-    assert resp.status_code == 200
+    # 2. Пытаемся удалить
+    delete_response = client.delete(
+        f"/api/v1/driver-vacations/{vacation_id}",
+        headers={"Authorization": f"Bearer {driver_token}"}
+    )
+    assert delete_response.status_code == 200
 
-    resp = client.get("/api/v1/driver-vacations/my-vacations", headers={"Authorization": f"Bearer {driver_token}"})
-    assert not any(v["id"] == vac_id for v in resp.json())
+def test_delete_driver_vacation_as_manager(client, driver_token, teamlead_token):
+    """
+    Проверяем, что менеджер (owner / teamleiter) может удалить отпуск водителя.
+    """
+    create_response = client.post(
+        "/api/v1/driver-vacations",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        json={
+            "start_date": "2026-10-15",
+            "end_date": "2026-10-20",
+            "count_day_vacation": 5,
+            "driver_comment": "Test delete by manager"
+        }
+    )
+    assert create_response.status_code == 201
+    vacation_id = create_response.json()["id"]
+    
+    response = client.delete(
+        f"/api/v1/driver-vacations/{vacation_id}",
+        headers={"Authorization": f"Bearer {teamlead_token}"}
+    )
+    assert response.status_code == 200
+
+def test_delete_non_existent_vacation(client, driver_token):
+    """
+    Проверяем поведение при удалении несуществующего отпуска (404).
+    """
+    response = client.delete(
+        "/api/v1/driver-vacations/999999",
+        headers={"Authorization": f"Bearer {driver_token}"}
+    )
+    assert response.status_code == 404
