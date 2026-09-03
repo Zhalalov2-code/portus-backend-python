@@ -22,7 +22,7 @@ logger = logging.getLogger("app.services.storage")
 
 # Разделы бакета. Список закрытый: kind приходит из URL, и без белого списка
 # он позволил бы адресовать произвольные ключи.
-UPLOAD_KINDS = ("lkw", "chassi", "documents")
+UPLOAD_KINDS = ("lkw", "chassi", "transport_documents", "instruction_files", 'instruction_videos')
 
 _CHUNK_SIZE = 1024 * 1024
 # До этого размера тело загрузки остаётся в памяти, дальше уходит во временный файл.
@@ -130,6 +130,15 @@ def save_upload(
 
     buffer = _buffer_upload(source, max_size)
     try:
+        if missing_settings():
+            import os
+            import shutil
+            local_dir = os.path.join("app", "api", "downloads", kind)
+            os.makedirs(local_dir, exist_ok=True)
+            with open(os.path.join(local_dir, file_name), "wb") as f:
+                shutil.copyfileobj(buffer, f)
+            return file_name
+
         extra = {"ContentType": content_type} if content_type else {}
         _s3_client().upload_fileobj(
             buffer, settings.B2_BUCKET_NAME, build_key(kind, file_name), ExtraArgs=extra
@@ -155,6 +164,13 @@ def delete(kind: str, file_name: str) -> None:
         return
 
     try:
+        if missing_settings():
+            import os
+            local_path = os.path.join("app", "api", "downloads", kind, file_name)
+            if os.path.exists(local_path):
+                os.remove(local_path)
+            return
+
         _s3_client().delete_object(Bucket=settings.B2_BUCKET_NAME, Key=build_key(kind, file_name))
     except Exception:
         # Осиротевший объект в бакете безопаснее, чем 500 на удалении записи из БД.
@@ -168,6 +184,10 @@ def url_for(kind: str, file_name: str) -> str:
     иначе выдаётся presigned-ссылка с временем жизни B2_URL_TTL.
     """
     key = build_key(kind, file_name)
+    
+    if missing_settings():
+        return f"/portusAdminApi/api/downloads/{key}"
+
     if settings.B2_PUBLIC_BASE_URL:
         return f"{settings.B2_PUBLIC_BASE_URL.rstrip('/')}/{quote(key)}"
 
