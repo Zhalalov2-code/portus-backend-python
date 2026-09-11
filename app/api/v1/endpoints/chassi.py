@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.vehicle import Chassi
 from app.schemas.vehicle import ChassiCreate, ChassiOut, ChassiUpdate
@@ -52,10 +52,8 @@ def create_chassi(
     chassi = Chassi(**payload.model_dump())
     db.add(chassi)
     try:
-        db.commit()
-        db.refresh(chassi)
+        safe_commit(db, chassi)
     except IntegrityError:
-        db.rollback()
         raise HTTPException(status_code=409, detail="Конфликт данных (возможно, дубликат)")
     broadcaster.publish_sync("chassi", entity_event("chassi", "created", id_chassi=chassi.id_chassi))
     return chassi
@@ -79,10 +77,8 @@ def update_chassi(
         setattr(chassi, field, value)
 
     try:
-        db.commit()
-        db.refresh(chassi)
+        safe_commit(db, chassi)
     except IntegrityError:
-        db.rollback()
         raise HTTPException(status_code=409, detail="Конфликт данных (возможно, дубликат)")
     broadcaster.publish_sync("chassi", entity_event("chassi", "updated", id_chassi=chassi.id_chassi))
     return chassi
@@ -100,6 +96,6 @@ def delete_chassi(
     if not chassi:
         raise HTTPException(status_code=404, detail="Шасси не найдено")
     db.delete(chassi)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("chassi", entity_event("chassi", "deleted", id_chassi=chassi_id))
     return {"status": 200, "message": "Шасси удалено"}

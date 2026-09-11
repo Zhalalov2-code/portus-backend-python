@@ -3,7 +3,7 @@ from app.schemas.driver_vacation import VacationCreate, VacationResponse, Blocke
 from app.models.driver_vacation import DriverVacation
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import select, and_
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_user, get_current_subject
 from app.services.redis_broadcaster import broadcaster, entity_event
 from datetime import timedelta, date
@@ -82,12 +82,12 @@ def create_driver_vacation(
         end_date = payload.end_date,
         count_day_vacation = payload.count_day_vacation,
         driver_comment = payload.driver_comment,
+        absence_type = payload.absence_type or 'urlaub',
         status = "pending_teamlead"
     )
 
     db.add(new_vacation)
-    db.commit()
-    db.refresh(new_vacation)
+    safe_commit(db, new_vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -102,7 +102,7 @@ def get_my_vacations(subject: dict = Depends(get_current_subject), db: Session =
     if subject.get("type") != "fahrer":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для водителей")
     user_id = subject["data"].get("id_fahrer")
-    return db.scalars(select(DriverVacation).where(DriverVacation.id_fahrer == user_id))
+    return db.scalars(select(DriverVacation).where(DriverVacation.id_fahrer == user_id).order_by(DriverVacation.start_date.desc())).all()
 
 @router.get('/all-driver-vacation', response_model=list[VacationResponse], status_code=status.HTTP_200_OK)
 def get_all_vacations(db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
@@ -113,7 +113,7 @@ def get_all_vacations(db: Session = Depends(get_db), subject: dict = Depends(get
             DriverVacation.id_fahrer == subject["data"]["id_fahrer"],
             DriverVacation.status == "approved",
         )
-        return db.scalars(query)
+        return db.scalars(query.order_by(DriverVacation.start_date.desc())).all()
 
     role = subject["data"].get("role", "").lower()
     
@@ -124,7 +124,7 @@ def get_all_vacations(db: Session = Depends(get_db), subject: dict = Depends(get
     else:
         query = query.where(DriverVacation.status == "approved")
         
-    return db.scalars(query)
+    return db.scalars(query.order_by(DriverVacation.start_date.desc())).all()
 
 
 @router.get('/blocked-dates', response_model=BlockedDatesResponse, status_code=status.HTTP_200_OK)
@@ -181,8 +181,7 @@ def teamlead_decide(vacation_id: int, decision: VacationDecision, db: Session = 
     else:
         vacation.status = "rejected_by_teamlead"
 
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -213,8 +212,7 @@ def boss_decide(vacation_id: int, decision: VacationDecision, db: Session = Depe
     else:
         vacation.status = "rejected_boss"
 
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -239,8 +237,7 @@ def cancel_vacation(vacation_id: int, db: Session = Depends(get_db), subject: di
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя отменить заявку в текущем статусе {vacation.status}")
     
     vacation.status = "cancelled"
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -265,8 +262,7 @@ def reject_vacation_by_teamlead(vacation_id: int, db: Session = Depends(get_db),
     vacation.teamlead_id = current_user.get("id")
     vacation.teamlead_comment = "Отклонено Тимлидом"
     vacation.status = "rejected_by_teamlead"
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -291,8 +287,7 @@ def reject_vacation_by_boss(vacation_id: int, db: Session = Depends(get_db), cur
     vacation.boss_id = current_user.get("id")
     vacation.boss_comment = "Отклонено руководством"
     vacation.status = "rejected_by_boss"
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -318,7 +313,7 @@ def delete_vacation(vacation_id: int, db: Session = Depends(get_db), subject: di
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на удаление этой заявки")
     
     db.delete(vacation)
-    db.commit()
+    safe_commit(db)
 
     broadcaster.publish_sync(
         "driver_vacation",
@@ -343,9 +338,10 @@ def edit_vacation(vacation_id: int, payload: VacationCreate, db: Session = Depen
     vacation.start_date = payload.start_date
     vacation.end_date = payload.end_date
     vacation.driver_comment = payload.driver_comment
+    if payload.absence_type:
+        vacation.absence_type = payload.absence_type
 
-    db.commit()
-    db.refresh(vacation)
+    safe_commit(db, vacation)
     
     broadcaster.publish_sync(
         "driver_vacation",

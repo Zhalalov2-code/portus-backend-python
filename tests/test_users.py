@@ -34,6 +34,23 @@ def test_create_user(admin_client, db_session):
     assert user_in_db is not None
     assert user_in_db.name == "New"
 
+
+def test_create_user_default_mitarbeiter_role(admin_client, db_session):
+    response = admin_client.post("/api/v1/users", json={
+        "username": "worker_user",
+        "password": "password123",
+        "name": "Worker",
+        "lastname": "Test",
+        "role": "",  # Empty role sent from UI
+    })
+    assert response.status_code == 201
+    data = response.json()
+    assert data["role"] == "mitarbeiter"
+
+    user_in_db = db_session.query(User).filter(User.username == "worker_user").first()
+    assert user_in_db is not None
+    assert user_in_db.role == "mitarbeiter"
+
 def test_update_user(admin_client, db_session, admin_user):
     # Admin updates their own profile
     response = admin_client.put(f"/api/v1/users/{admin_user.id}", json={

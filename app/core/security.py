@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 
 logger = logging.getLogger("app.core.security")
 
@@ -93,7 +93,7 @@ def issue_token(db: Session, subject_type: str, subject_id: int, ttl_seconds: in
         ),
         {"subject_type": subject_type, "subject_id": subject_id, "now": now}
     )
-    db.commit()
+    safe_commit(db)
 
     return token
 
@@ -105,7 +105,7 @@ def delete_token(db: Session, token: str) -> None:
         return
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     db.execute(text("DELETE FROM auth_tokens WHERE token = :token"), {"token": token_hash})
-    db.commit()
+    safe_commit(db)
 
 def resolve_token(db: Session, token: str) -> dict[str, Any] | None:
     """
@@ -164,7 +164,7 @@ def resolve_token(db: Session, token: str) -> dict[str, Any] | None:
                 text("UPDATE auth_tokens SET expires_at = :expires_at, last_used_at = :now WHERE token = :token"),
                 {"expires_at": new_expires_at, "now": datetime.now(), "token": token_hash}
             )
-            db.commit()
+            safe_commit(db)
 
         return {"type": "user", "data": user_dict}
 

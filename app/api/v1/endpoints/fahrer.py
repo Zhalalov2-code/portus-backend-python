@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import (
     get_current_subject,
     get_current_user,
@@ -23,11 +23,15 @@ from app.schemas.fahrer import (
 )
 from app.services.redis_broadcaster import broadcaster, entity_event
 
+from typing import Any
+
 router = APIRouter()
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 
 # Driver codes look like "DR-9DF099": the prefix plus 6 uppercase hex chars,
 # matching the format the codes were originally backfilled with.
@@ -57,8 +61,7 @@ def write_vehicle_history(db: Session, vehicle_type: str, vehicle_nummer: str, i
     )
 
     db.add(history_row)
-    db.commit()
-    db.refresh(history_row)
+    safe_commit(db, history_row)
 
     return history_row
 
@@ -80,7 +83,7 @@ def detach_vehicle(db: Session, fahrer_id: int, vehicle_type: str):
     else:
         fahrer.chassi = ''
 
-    db.commit()
+    safe_commit(db)
 
     active = (
         db.query(VehicleHistory)
@@ -93,7 +96,7 @@ def detach_vehicle(db: Session, fahrer_id: int, vehicle_type: str):
 
     if active:
         active.ended_at = utcnow()
-        db.commit()
+        safe_commit(db)
 
 def generate_driver_code(db: Session) -> str:
     """
@@ -188,8 +191,7 @@ def create_fahrer(
         terms=payload.terms
     )
     db.add(fahrer)
-    db.commit()
-    db.refresh(fahrer)
+    safe_commit(db, fahrer)
     broadcaster.publish_sync("fahrer", entity_event("fahrer", "created", id_fahrer=fahrer.id_fahrer))
     return fahrer
 
@@ -348,8 +350,7 @@ def update_fahrer(
 
         fahrer.chassi = new_chassi
 
-    db.commit()
-    db.refresh(fahrer)
+    safe_commit(db, fahrer)
     for history_event in history_events:
         broadcaster.publish_sync("vehicle_history", history_event)
     broadcaster.publish_sync("fahrer", entity_event("fahrer", "updated", id_fahrer=fahrer.id_fahrer))
@@ -372,7 +373,7 @@ def update_push_token(
         text("UPDATE fahrer SET push_token = :token WHERE id_fahrer = :id"),
         {"token": payload.push_token, "id": fahrer_id}
     )
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Push token сохранен"}
 
 @router.post("/fahrer/change_password", tags=["Fahrer"])
@@ -395,7 +396,7 @@ def change_fahrer_password(
         raise HTTPException(status_code=400, detail="Неверный текущий пароль")
 
     fahrer.password = get_password_hash(payload.new_password)
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Пароль обновлен"}
 
 @router.delete("/fahrer/{fahrer_id}", tags=["Fahrer"])
@@ -411,6 +412,6 @@ def delete_fahrer(
     if not fahrer:
         raise HTTPException(status_code=404, detail="Водитель не найден")
     db.delete(fahrer)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("fahrer", entity_event("fahrer", "deleted", id_fahrer=fahrer_id))
     return {"status": 200, "message": "Водитель удален"}

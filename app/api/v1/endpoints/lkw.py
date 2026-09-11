@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.vehicle import Lkw
 from app.schemas.vehicle import LkwCreate, LkwOut, LkwUpdate
@@ -52,10 +52,8 @@ def create_lkw(
     lkw = Lkw(**payload.model_dump())
     db.add(lkw)
     try:
-        db.commit()
-        db.refresh(lkw)
+        safe_commit(db, lkw)
     except IntegrityError:
-        db.rollback()
         raise HTTPException(status_code=409, detail="Конфликт данных (возможно, дубликат)")
     broadcaster.publish_sync("lkw", entity_event("lkw", "created", id_lkw=lkw.id_lkw))
     return lkw
@@ -79,10 +77,8 @@ def update_lkw(
         setattr(lkw, field, value)
 
     try:
-        db.commit()
-        db.refresh(lkw)
+        safe_commit(db, lkw)
     except IntegrityError:
-        db.rollback()
         raise HTTPException(status_code=409, detail="Конфликт данных (возможно, дубликат)")
     broadcaster.publish_sync("lkw", entity_event("lkw", "updated", id_lkw=lkw.id_lkw))
     return lkw
@@ -100,6 +96,6 @@ def delete_lkw(
     if not lkw:
         raise HTTPException(status_code=404, detail="Грузовик не найден")
     db.delete(lkw)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("lkw", entity_event("lkw", "deleted", id_lkw=lkw_id))
     return {"status": 200, "message": "Грузовик удален"}

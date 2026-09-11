@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import extract
 
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, safe_commit
 from app.models.fahrer import FahrerRegAttempt
 from app.models.token import AuthToken
 from app.models.vacation import Vacation
@@ -21,11 +21,10 @@ async def cleanup_tokens():
         cutoff_attempts = now - timedelta(hours=2)
         deleted_attempts = db.query(FahrerRegAttempt).filter(FahrerRegAttempt.created_at < cutoff_attempts).delete(synchronize_session=False)
         
-        db.commit()
+        safe_commit(db)
         logger.info(f"Cleanup: {deleted_tokens} expired tokens deleted, {deleted_attempts} old registration attempts deleted.")
     except Exception as e:
         logger.error(f"Error cleaning up tokens: {e}")
-        db.rollback()
     finally:
         db.close()
 
@@ -41,11 +40,10 @@ async def cleanup_old_vacations():
             extract('year', Vacation.start_date) <= cutoff_year
         ).delete(synchronize_session=False)
 
-        db.commit()
+        safe_commit(db)
         if deleted_vacations > 0:
             logger.info(f"Vacation cleanup: {deleted_vacations} entries from year(s) <= {cutoff_year} deleted.")
     except Exception as e:
         logger.error(f"Error cleaning up vacations: {e}")
-        db.rollback()
     finally:
         db.close()

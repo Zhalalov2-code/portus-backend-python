@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.notification import Notification
 from app.schemas.notification import (
@@ -56,8 +56,7 @@ def create_notification(
     """
     notification = Notification(**payload.model_dump())
     db.add(notification)
-    db.commit()
-    db.refresh(notification)
+    safe_commit(db, notification)
     return notification
 
 @router.post("/notifications/read-all", tags=["Notifications"])
@@ -73,7 +72,7 @@ def mark_all_as_read(
         .filter(Notification.user_id == current_user["id"], Notification.is_read == 0)
         .update({Notification.is_read: 1}, synchronize_session=False)
     )
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Уведомления отмечены как прочитанные", "updated": updated}
 
 @router.delete("/notifications/clear", tags=["Notifications"])
@@ -93,7 +92,7 @@ def clear_notifications(
         query = query.filter(Notification.is_read == 1)
 
     deleted = query.delete(synchronize_session=False)
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Уведомления удалены", "deleted": deleted}
 
 @router.delete("/notifications/{notification_id}", tags=["Notifications"])
@@ -113,7 +112,7 @@ def delete_notification(
         raise HTTPException(status_code=403, detail="Доступ запрещен")
 
     db.delete(notification)
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Уведомление удалено"}
 
 @router.put("/notifications/{notification_id}/read", response_model=NotificationOut, tags=["Notifications"])
@@ -133,6 +132,5 @@ def mark_as_read(
         raise HTTPException(status_code=403, detail="Доступ запрещен")
 
     notification.is_read = 1
-    db.commit()
-    db.refresh(notification)
+    safe_commit(db, notification)
     return notification

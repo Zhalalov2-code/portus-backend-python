@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import (
     get_current_admin,
     get_current_user,
@@ -116,22 +116,25 @@ def create_user(
         raise HTTPException(status_code=400, detail="Имя пользователя уже занято")
 
     hashed_pwd = get_password_hash(payload.password)
+    user_role = payload.role.strip() if payload.role and payload.role.strip() else "mitarbeiter"
+    if user_role == "user":
+        user_role = "mitarbeiter"
+
     user = User(
         username=payload.username,
         password=hashed_pwd,
         name=payload.name,
         lastname=payload.lastname,
-        role=payload.role,
+        role=user_role,
         department_id=payload.department_id,
         vacation_days_per_year=payload.vacation_days_per_year
     )
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    safe_commit(db, user)
 
     if payload.modules is not None:
         _set_modules(db, user.id, payload.modules)
-        db.commit()
+        safe_commit(db)
 
     broadcaster.publish_sync("users", entity_event("user", "created", id=user.id))
     return _with_modules(db, user)
@@ -186,7 +189,10 @@ def update_user(
     if payload.lastname is not None:
         user.lastname = payload.lastname
     if payload.role is not None:
-        user.role = payload.role
+        user_role = payload.role.strip() if payload.role.strip() else "mitarbeiter"
+        if user_role == "user":
+            user_role = "mitarbeiter"
+        user.role = user_role
     if payload.department_id is not None:
         user.department_id = payload.department_id
     if payload.vacation_days_per_year is not None:
@@ -204,8 +210,7 @@ def update_user(
             )
         _set_modules(db, user.id, payload.modules)
 
-    db.commit()
-    db.refresh(user)
+    safe_commit(db, user)
     broadcaster.publish_sync("users", entity_event("user", "updated", id=user.id))
     return _with_modules(db, user)
 
@@ -238,6 +243,6 @@ def delete_user(
         )
 
     db.delete(user)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("users", entity_event("user", "deleted", id=user_id))
     return {"status": 200, "message": "Пользователь удален"}

@@ -9,6 +9,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
+from app.core.database import safe_commit
 from app.models.notification import Notification
 from app.services.redis_broadcaster import broadcaster
 
@@ -45,9 +46,8 @@ def notify(
                 task_id=task_id,
                 vacation_id=vacation_id,
             ))
-        db.commit()
+        safe_commit(db)
     except Exception:
-        db.rollback()
         logger.exception("Could not store notification (type=%s)", type)
         return 0
 

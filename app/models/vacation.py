@@ -1,9 +1,10 @@
 from datetime import date, datetime, timezone
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.user import User
 
 
 def utcnow() -> datetime:
@@ -24,7 +25,6 @@ class Vacation(Base):
     # Mitarbeiter verschwinden — Kadrendaten haben Aufbewahrungsfristen.
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True, index=True)
-    type: Mapped[str] = mapped_column(String(50), default="vacation")
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
 
@@ -36,6 +36,9 @@ class Vacation(Base):
     # Deshalb Nachkommastelle statt Integer — `asdecimal=False` liefert float
     # statt Decimal, damit Pydantic und JSON direkt damit arbeiten können.
     days_count: Mapped[float] = mapped_column(Numeric(5, 1, asdecimal=False), nullable=False, default=0)
+
+    # Кастомный тип отсутствия по немецкой таблице (U, S, SA, K, UU, MS, UV, UE, IA, IP)
+    absence_type: Mapped[str] = mapped_column(String(30), default="urlaub", nullable=False)
 
     # Zweistufige Freigabe:
     #   pending      -> beantragt, liegt bei der Personalabteilung
@@ -63,6 +66,11 @@ class Vacation(Base):
     deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    user = relationship("User", foreign_keys=[user_id], lazy="joined")
+    hr_approver = relationship("User", foreign_keys=[hr_approver_id], lazy="joined")
+    approver = relationship("User", foreign_keys=[approver_id], lazy="joined")
+    substitute = relationship("User", foreign_keys=[substitute_id], lazy="joined")
 
 
 class VacationEntitlement(Base):

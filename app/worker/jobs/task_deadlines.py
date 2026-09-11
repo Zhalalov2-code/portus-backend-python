@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timedelta
 
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, safe_commit
 from app.models.task import Task
 from app.services.notifier import notify
 
@@ -42,7 +42,7 @@ async def check_task_deadlines():
             task.overdue_notified = True
 
         if approaching_tasks or overdue_tasks:
-            db.commit()
+            safe_commit(db)
 
         logger.info(f"Task deadlines checked. Approaching: {len(approaching_tasks)}, Overdue: {len(overdue_tasks)}")
 

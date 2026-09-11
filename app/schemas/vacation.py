@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, field_serializer
 class VacationBase(BaseModel):
     user_id: int
     department_id: int | None = None
-    type: str = "vacation"
+    absence_type: str | None = "urlaub"
     start_date: date
     end_date: date
     # Arbeitstage — mit halben Tagen sind Nachkommastellen möglich.
@@ -17,7 +17,7 @@ class VacationBase(BaseModel):
 
 class VacationCreate(BaseModel):
     user_id: int
-    type: str = "vacation"
+    absence_type: str | None = "urlaub"
     start_date: date
     end_date: date
     half_day_start: bool = False
@@ -29,7 +29,7 @@ class VacationCreate(BaseModel):
     status: str | None = None
 
 class VacationUpdate(BaseModel):
-    type: str | None = None
+    absence_type: str | None = None
     start_date: date | None = None
     end_date: date | None = None
     half_day_start: bool | None = None
@@ -75,6 +75,11 @@ class VacationOut(VacationBase):
     approver_lastname: str | None = None
     substitute_name: str | None = None
     substitute_lastname: str | None = None
+
+    # Teamleiter info for the applicant's department
+    has_teamleiter: bool = False
+    teamleiter_id: int | None = None
+    teamleiter_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

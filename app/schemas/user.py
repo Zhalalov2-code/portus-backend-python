@@ -8,7 +8,7 @@ class UserBase(BaseModel):
     username: str
     name: str | None = None
     lastname: str | None = None
-    role: str = "user"
+    role: str = "mitarbeiter"
     department_id: int | None = None
     vacation_days_per_year: int = 28
 

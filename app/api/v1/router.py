@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     chassi,
     dispo,
     driver_vacation,
+    driver_instructions,
     fahrer,
     files,
     inspections,
@@ -38,4 +39,5 @@ api_router.include_router(inspections.router, prefix="/inspections")
 api_router.include_router(vehicle_messages.router, prefix="/messages")
 api_router.include_router(vehicle_history.router, prefix="/vehicle-history")
 api_router.include_router(driver_vacation.router, prefix="/driver-vacations")
+api_router.include_router(driver_instructions.router, prefix="/driver_instructions", tags=["Driver Instructions"])
 api_router.include_router(websockets.router)

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_upload_subject
 from app.models.vehicle_message import FilesChassi, FilesLkw, MessageChassi, MessageLkw
 from app.schemas.vehicle_message import FilesChassiOut, FilesLkwOut
@@ -131,8 +131,7 @@ def upload_lkw_file(
     stored_name = _save_upload(upload, "lkw")
     item = FilesLkw(id_message=message_id, file_name=stored_name)
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     return item
 
 
@@ -159,6 +158,5 @@ def upload_chassi_file(
     stored_name = _save_upload(upload, "chassi")
     item = FilesChassi(id_message=message_id, file_name=stored_name)
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     return item

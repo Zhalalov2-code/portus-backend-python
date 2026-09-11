@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import (
     get_current_admin,
     get_current_subject,
@@ -182,8 +182,7 @@ def create_inventory_item(payload: InventoryItemCreate, db: Session = Depends(ge
     item.created_by = current_user["id"]
     item.updated_by = current_user["id"]
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     broadcaster.publish_sync("inventory", entity_event("inventory", "item_created"))
     return item
 
@@ -210,8 +209,7 @@ def update_inventory_item(item_id: int, payload: InventoryItemUpdate, db: Sessio
         setattr(item, field, value)
     
     item.updated_by = current_user["id"]
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     broadcaster.publish_sync("inventory", entity_event("inventory", "item_updated"))
     return item
 
@@ -231,7 +229,7 @@ def delete_inventory_item(item_id: int, db: Session = Depends(get_db), current_u
 
     item.is_active = 0
     item.updated_by = current_user["id"]
-    db.commit()
+    safe_commit(db, item)
     broadcaster.publish_sync("inventory", entity_event("inventory", "item_deactivated"))
     return {"status": 200, "message": "Позиция деактивирована"}
 
@@ -278,8 +276,7 @@ def consume_item(payload: ConsumeRequest, db: Session = Depends(get_db), current
         source="API"
     )
     db.add(transaction)
-    db.commit()
-    db.refresh(transaction)
+    safe_commit(db, transaction)
     broadcaster.publish_sync("inventory", entity_event("inventory", "movement"))
     return transaction
 
@@ -315,8 +312,7 @@ def receive_item(payload: ReceiveRequest, db: Session = Depends(get_db), current
         source="API"
     )
     db.add(transaction)
-    db.commit()
-    db.refresh(transaction)
+    safe_commit(db, transaction)
     broadcaster.publish_sync("inventory", entity_event("inventory", "movement"))
     return transaction
 
@@ -358,8 +354,7 @@ def adjust_item(payload: AdjustRequest, db: Session = Depends(get_db), current_u
         source="API"
     )
     db.add(transaction)
-    db.commit()
-    db.refresh(transaction)
+    safe_commit(db, transaction)
     broadcaster.publish_sync("inventory", entity_event("inventory", "movement"))
     return transaction
 
@@ -458,7 +453,7 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db), curre
     item.updated_by = current_user["id"]
 
     db.delete(transaction)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("inventory", entity_event("inventory", "movement_deleted"))
 
     return {"status": 200, "message": "Операция удалена", "current_quantity": str(new_quantity)}

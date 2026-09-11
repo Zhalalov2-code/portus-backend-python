@@ -266,3 +266,75 @@ def test_delete_non_existent_vacation(client, driver_token):
         headers={"Authorization": f"Bearer {driver_token}"}
     )
     assert response.status_code == 404
+
+# ==========================================
+# ТЕСТЫ ДЛЯ ТИПОВ ОТСУТСТВИЙ (ABSENCE_TYPE)
+# ==========================================
+def test_create_vacation_with_absence_type(client, driver_token):
+    """
+    Проверяем создание отпуска с кастомным absence_type (например, schulung, stundenausgleich, krank).
+    """
+    headers = {"Authorization": f"Bearer {driver_token}"}
+    payload = {
+        "start_date": (next_week + timedelta(days=180)).isoformat(),
+        "end_date": (next_week_end + timedelta(days=180)).isoformat(),
+        "count_day_vacation": 5,
+        "driver_comment": "Schulung Event",
+        "absence_type": "schulung"
+    }
+    response = client.post("/api/v1/driver-vacations", json=payload, headers=headers)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["absence_type"] == "schulung"
+    vac_id = data["id"]
+
+    # Проверяем в my-vacations
+    resp = client.get("/api/v1/driver-vacations/my-vacations", headers=headers)
+    assert resp.status_code == 200
+    my_vac = next(v for v in resp.json() if v["id"] == vac_id)
+    assert my_vac["absence_type"] == "schulung"
+
+def test_create_vacation_default_absence_type(client, driver_token):
+    """
+    Если absence_type не передан, по умолчанию должен устанавливаться 'urlaub'.
+    """
+    headers = {"Authorization": f"Bearer {driver_token}"}
+    payload = {
+        "start_date": (next_week + timedelta(days=210)).isoformat(),
+        "end_date": (next_week_end + timedelta(days=210)).isoformat(),
+        "count_day_vacation": 5,
+        "driver_comment": "Default type test"
+    }
+    response = client.post("/api/v1/driver-vacations", json=payload, headers=headers)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["absence_type"] == "urlaub"
+
+def test_edit_vacation_absence_type(client, driver_token):
+    """
+    Проверяем изменение absence_type при редактировании отпуска.
+    """
+    headers = {"Authorization": f"Bearer {driver_token}"}
+    payload = {
+        "start_date": (next_week + timedelta(days=240)).isoformat(),
+        "end_date": (next_week_end + timedelta(days=240)).isoformat(),
+        "count_day_vacation": 5,
+        "driver_comment": "Initial Urlaub",
+        "absence_type": "urlaub"
+    }
+    create_resp = client.post("/api/v1/driver-vacations", json=payload, headers=headers)
+    assert create_resp.status_code == 201
+    vac_id = create_resp.json()["id"]
+
+    # Редактируем тип на stundenausgleich
+    edit_payload = {
+        "start_date": (next_week + timedelta(days=240)).isoformat(),
+        "end_date": (next_week_end + timedelta(days=240)).isoformat(),
+        "count_day_vacation": 5,
+        "driver_comment": "Changed to SA",
+        "absence_type": "stundenausgleich"
+    }
+    edit_resp = client.put(f"/api/v1/driver-vacations/{vac_id}", json=edit_payload, headers=headers)
+    assert edit_resp.status_code == 200
+    assert edit_resp.json()["absence_type"] == "stundenausgleich"
+

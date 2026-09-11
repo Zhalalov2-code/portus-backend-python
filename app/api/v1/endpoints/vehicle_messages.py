@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.vehicle_message import MessageChassi, MessageLkw
 from app.schemas.vehicle_message import (
@@ -32,8 +32,7 @@ def create_lkw_message(
         text=payload.text
     )
     db.add(msg)
-    db.commit()
-    db.refresh(msg)
+    safe_commit(db, msg)
 
     # Realtime notification
     broadcaster.publish_sync(f"lkw-{id_lkw}", {
@@ -60,7 +59,7 @@ def delete_lkw_message(id_message: int, db: Session = Depends(get_db), current_u
     if not msg:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     db.delete(msg)
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Сообщение удалено"}
 
 @router.delete("/chassi/{id_message}", tags=["Vehicle Messages"])
@@ -72,7 +71,7 @@ def delete_chassi_message(id_message: int, db: Session = Depends(get_db), curren
     if not msg:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     db.delete(msg)
-    db.commit()
+    safe_commit(db)
     return {"status": 200, "message": "Сообщение удалено"}
 
 @router.get("/chassi/{id_chassi}", response_model=list[ChassiMessageOut], tags=["Vehicle Messages"])
@@ -96,8 +95,7 @@ def create_chassi_message(
         address=payload.address or payload.adress
     )
     db.add(msg)
-    db.commit()
-    db.refresh(msg)
+    safe_commit(db, msg)
 
     # Realtime notification
     broadcaster.publish_sync(f"chassi-{id_chassi}", {

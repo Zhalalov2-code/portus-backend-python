@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import (
     delete_token,
     extract_bearer_token,
@@ -162,10 +162,9 @@ def user_login(payload: UserLoginRequest, request: Request, db: Session = Depend
                 text("UPDATE users SET password = :hash WHERE id = :id"),
                 {"hash": new_hash, "id": user["id"]}
             )
-            db.commit()
+            safe_commit(db)
         except Exception:
             logger.exception("Failed to upgrade plaintext password hash for user id=%s", user["id"])
-            db.rollback()
 
     if not valid_password:
         raise HTTPException(
@@ -225,10 +224,9 @@ def fahrer_login(payload: DriverLoginRequest, request: Request, db: Session = De
                 text("UPDATE fahrer SET password = :hash WHERE id_fahrer = :id"),
                 {"hash": new_hash, "id": fahrer["id_fahrer"]}
             )
-            db.commit()
+            safe_commit(db)
         except Exception:
             logger.exception("Failed to upgrade plaintext password hash for fahrer id=%s", fahrer["id_fahrer"])
-            db.rollback()
 
     if not valid_password:
         raise HTTPException(

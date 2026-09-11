@@ -7,7 +7,8 @@ class VacationCreate(BaseModel):
     start_date: date = Field(..., description='Дата начала отпуска') 
     end_date: date = Field(..., description='Дата окончания отпуска')
     count_day_vacation: int = Field(..., description='Количество дней отпуска')
-    driver_comment: str = Field(None, max_length= 500, description='Комментарий водителя')    
+    driver_comment: str = Field(None, max_length= 500, description='Комментарий водителя')
+    absence_type: Optional[str] = 'urlaub'
 
     @model_validator(mode="after")
     def validate_dates(self) -> "VacationCreate":
@@ -44,6 +45,7 @@ class VacationResponse(BaseModel):
     count_day_vacation: int
     status: str
     driver_comment: Optional[str] = None
+    absence_type: Optional[str] = 'urlaub'
     
     teamlead_id: Optional[int] = None
     teamlead_decision: Optional[str] = None

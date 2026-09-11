@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_user
 from app.models.dispo import DispoOrder
 from app.schemas.dispo import DispoOrderCreate, DispoOrderOut, DispoOrderUpdate
@@ -106,8 +106,7 @@ def create_dispo_order(
 
     order = DispoOrder(**order_data)
     db.add(order)
-    db.commit()
-    db.refresh(order)
+    safe_commit(db, order)
     broadcaster.publish_sync("dispo", entity_event("dispo_order", "created", id=order.id))
     return order
 
@@ -131,8 +130,7 @@ def update_dispo_order(
     for field, value in update_data.items():
         setattr(order, field, value)
 
-    db.commit()
-    db.refresh(order)
+    safe_commit(db, order)
     broadcaster.publish_sync("dispo", entity_event("dispo_order", "updated", id=order.id))
     return order
 
@@ -149,6 +147,6 @@ def delete_dispo_order(
     if not order:
         raise HTTPException(status_code=404, detail="Заказ Dispo не найден")
     db.delete(order)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("dispo", entity_event("dispo_order", "deleted", id=order_id))
     return {"status": 200, "message": "Заказ Dispo удален"}

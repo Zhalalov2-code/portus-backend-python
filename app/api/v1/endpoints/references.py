@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.fahrer import Fahrer
 from app.models.reference import Department, Dienstleistung, Kunde
@@ -96,8 +96,7 @@ def create_reference(entity_type: str, payload: ReferenceCreate, db: Session = D
     
     item = model(**payload.model_dump())
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     broadcaster.publish_sync("references", entity_event(_entity_for(entity_type), "created", id=item.id))
     return item
 
@@ -114,8 +113,7 @@ def update_reference(entity_type: str, item_id: int, payload: ReferenceUpdate, d
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
         
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     broadcaster.publish_sync("references", entity_event(_entity_for(entity_type), "updated", id=item.id))
     return item
 
@@ -130,6 +128,6 @@ def delete_reference(entity_type: str, item_id: int, db: Session = Depends(get_d
         raise HTTPException(status_code=404, detail="Not found")
         
     db.delete(item)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("references", entity_event(_entity_for(entity_type), "deleted", id=item_id))
     return {"status": 200, "message": "Deleted successfully"}

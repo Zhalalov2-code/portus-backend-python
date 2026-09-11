@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_user
 from app.models.task import Task, TaskChecklistItem, TaskComment, TaskHistory
 from app.models.user import User
@@ -195,8 +195,7 @@ def create_task(
 
     task = Task(**data)
     db.add(task)
-    db.commit()
-    db.refresh(task)
+    safe_commit(db, task)
     task.comments = []
     task.checklists = []
     task.history = []
@@ -208,9 +207,9 @@ def create_task(
             action="created"
         )
         db.add(history)
-        db.commit()
+        safe_commit(db)
     except Exception:
-        db.rollback()
+        pass
 
     notify(
         db, [task.assignee_id], exclude=current_user["id"], task_id=task.id,
@@ -261,12 +260,7 @@ def update_task(
             changes_made = True
     
     if changes_made:
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
-            db.commit() # commit just the task changes without history if needed, though they are in the same session.
-        db.refresh(task)
+        safe_commit(db, task)
 
     if task.assignee_id != previous_assignee:
         notify(
@@ -313,7 +307,7 @@ def delete_task(
 
     db.query(TaskComment).filter(TaskComment.task_id == task_id).delete()
     db.delete(task)
-    db.commit()
+    safe_commit(db)
 
     background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("deleted", task_id))
 
@@ -339,8 +333,7 @@ def add_task_comment(
         text=payload.text
     )
     db.add(comment)
-    db.commit()
-    db.refresh(comment)
+    safe_commit(db, comment)
 
     notify(
         db, [task.creator_id, task.assignee_id], exclude=current_user["id"], task_id=task.id,
@@ -363,8 +356,7 @@ def add_task_checklist(
 
     item = TaskChecklistItem(task_id=task_id, title=payload.title)
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
 
     background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", task_id))
     return item
@@ -386,8 +378,7 @@ def update_task_checklist(
     if payload.is_completed is not None:
         item.is_completed = payload.is_completed
 
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
 
     background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", item.task_id))
     return item
@@ -405,7 +396,7 @@ def delete_task_checklist(
 
     task_id = item.task_id
     db.delete(item)
-    db.commit()
+    safe_commit(db)
 
     background_tasks.add_task(broadcaster.publish_event, "tasks", _task_event("updated", task_id))
     return {"status": 200, "message": "Чек-лист удален"}

@@ -1,7 +1,8 @@
 from collections.abc import Generator
+from typing import Any
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 from app.core.config import settings
 
@@ -27,3 +28,17 @@ def get_db() -> Generator:
         yield db
     finally:
         db.close()
+
+
+def safe_commit(db: Session, obj: Any = None):
+    """
+    Safely commit database transactions with automatic rollback on exception.
+    Optionally refreshes the provided object after successful commit.
+    """
+    try:
+        db.commit()
+        if obj is not None:
+            db.refresh(obj)
+    except Exception:
+        db.rollback()
+        raise

@@ -4,7 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, safe_commit
 from app.core.security import get_current_subject, get_current_user
 from app.models.inspection import VehicleDocument
 from app.schemas.inspection import VehicleDocumentOut
@@ -13,11 +13,10 @@ from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
 
-# Как и вложения к сообщениям, документы адресуются одним именем файла:
-# ключ объекта в B2 — `documents/{file_name}`.
-UPLOAD_KIND = "documents"
+UPLOAD_KIND = "transport_documents"
 MAX_UPLOAD_SIZE = 15 * 1024 * 1024  # 15 MB
 
+@router.post("/transport_documents", response_model=VehicleDocumentOut, status_code=201, tags=["Vehicle Documents"])
 @router.post("/documents", response_model=VehicleDocumentOut, status_code=201, tags=["Vehicle Documents"])
 def create_vehicle_document(
     vehicle_type: str = Form(...),
@@ -63,11 +62,11 @@ def create_vehicle_document(
     )
     
     db.add(item)
-    db.commit()
-    db.refresh(item)
+    safe_commit(db, item)
     broadcaster.publish_sync("inspections", entity_event("vehicle_document", "created", id=item.id))
     return item
 
+@router.delete("/transport_documents/{document_id}", tags=["Vehicle Documents"])
 @router.delete("/documents/{document_id}", tags=["Vehicle Documents"])
 def delete_vehicle_document(
     document_id: int,
@@ -81,15 +80,15 @@ def delete_vehicle_document(
     if not item:
         raise HTTPException(status_code=404, detail="Документ не найден")
 
-    # Удаляем сам файл: с диска и/или из бакета
     if item.file_name:
         storage.delete(UPLOAD_KIND, item.file_name)
 
     db.delete(item)
-    db.commit()
+    safe_commit(db)
     broadcaster.publish_sync("inspections", entity_event("vehicle_document", "deleted", id=document_id))
     return {"status": 200, "message": "Документ удален"}
 
+@router.get("/transport_documents", response_model=list[VehicleDocumentOut], tags=["Vehicle Documents"])
 @router.get("/documents", response_model=list[VehicleDocumentOut], tags=["Vehicle Documents"])
 def get_vehicle_documents(
     vehicle_type: str | None = None,
