@@ -61,6 +61,8 @@ class LkwUpdate(_MonthDateMixin, BaseModel):
 
 class LkwOut(LkwBase):
     id_lkw: int
+    assigned_driver_id: int | None = None
+    assigned_driver_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -99,5 +101,7 @@ class ChassiUpdate(_MonthDateMixin, BaseModel):
 
 class ChassiOut(ChassiBase):
     id_chassi: int
+    assigned_driver_id: int | None = None
+    assigned_driver_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

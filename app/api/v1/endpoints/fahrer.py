@@ -120,7 +120,7 @@ def get_all_fahrer(
 ):
     """
     Get all drivers list. Staff only — drivers have their own profile via
-    /auth/me and must not see other drivers' phones, push tokens or codes.
+    /auth/me and must not see other drivers' push tokens or codes.
     """
     return db.query(Fahrer).all()
 
@@ -184,11 +184,9 @@ def create_fahrer(
         name=payload.name,
         lastname=payload.lastname,
         password=hashed_pwd,
-        phone=payload.phone,
         lkw=payload.lkw,
         chassi=payload.chassi,
-        push_token=payload.push_token,
-        terms=payload.terms
+        push_token=payload.push_token
     )
     db.add(fahrer)
     safe_commit(db, fahrer)
@@ -219,14 +217,10 @@ def update_fahrer(
         fahrer.name = payload.name
     if payload.lastname is not None:
         fahrer.lastname = payload.lastname
-    if payload.phone is not None:
-        fahrer.phone = payload.phone
     if payload.password:
         fahrer.password = get_password_hash(payload.password)
     if payload.push_token is not None:
         fahrer.push_token = payload.push_token
-    if payload.terms is not None:
-        fahrer.terms = payload.terms
 
     if payload.lkw is not None:
         new_lkw = str(payload.lkw)

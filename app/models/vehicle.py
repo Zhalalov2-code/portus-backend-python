@@ -25,6 +25,28 @@ class Lkw(Base):
     notizen: Mapped[str | None] = mapped_column(Text, nullable=True)
     service: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
 
+    @property
+    def assigned_driver_id(self) -> int | None:
+        from sqlalchemy.orm import object_session
+        from app.models.fahrer import Fahrer
+        session = object_session(self)
+        if session:
+            driver = session.query(Fahrer).filter(Fahrer.lkw == self.lkw_nummer).first()
+            if driver:
+                return driver.id_fahrer
+        return None
+
+    @property
+    def assigned_driver_name(self) -> str | None:
+        from sqlalchemy.orm import object_session
+        from app.models.fahrer import Fahrer
+        session = object_session(self)
+        if session:
+            driver = session.query(Fahrer).filter(Fahrer.lkw == self.lkw_nummer).first()
+            if driver:
+                return f"{driver.name} {driver.lastname}".strip()
+        return None
+
 class Chassi(Base):
     __tablename__ = "chassi"
 
@@ -42,6 +64,28 @@ class Chassi(Base):
     achse3_rechts: Mapped[str] = mapped_column(String(255), nullable=False, default="OK")
     notizen: Mapped[str | None] = mapped_column(Text, nullable=True)
     service: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+
+    @property
+    def assigned_driver_id(self) -> int | None:
+        from sqlalchemy.orm import object_session
+        from app.models.fahrer import Fahrer
+        session = object_session(self)
+        if session:
+            driver = session.query(Fahrer).filter(Fahrer.chassi == self.chassi_nummer).first()
+            if driver:
+                return driver.id_fahrer
+        return None
+
+    @property
+    def assigned_driver_name(self) -> str | None:
+        from sqlalchemy.orm import object_session
+        from app.models.fahrer import Fahrer
+        session = object_session(self)
+        if session:
+            driver = session.query(Fahrer).filter(Fahrer.chassi == self.chassi_nummer).first()
+            if driver:
+                return f"{driver.name} {driver.lastname}".strip()
+        return None
 
 class VehicleHistory(Base):
     __tablename__ = "vehicle_history"

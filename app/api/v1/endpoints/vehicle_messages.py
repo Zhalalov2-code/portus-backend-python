@@ -16,8 +16,9 @@ from app.services.redis_broadcaster import broadcaster
 router = APIRouter()
 
 @router.get("/lkw/{id_lkw}", response_model=list[VehicleMessageOut], tags=["Vehicle Messages"])
-def get_lkw_messages(id_lkw: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
-    return db.query(MessageLkw).filter(MessageLkw.id_lkw == id_lkw).order_by(MessageLkw.created_at.asc()).all()
+def get_lkw_messages(id_lkw: int, limit: int = 100, offset: int = 0, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    # Optimization: Order by PK index instead of unindexed created_ad, and limit to recent 100
+    return db.query(MessageLkw).filter(MessageLkw.id_lkw == id_lkw).order_by(MessageLkw.id_message.desc()).limit(limit).offset(offset).all()
 
 @router.post("/lkw/{id_lkw}", response_model=VehicleMessageOut, status_code=201, tags=["Vehicle Messages"])
 def create_lkw_message(
@@ -75,8 +76,9 @@ def delete_chassi_message(id_message: int, db: Session = Depends(get_db), curren
     return {"status": 200, "message": "Сообщение удалено"}
 
 @router.get("/chassi/{id_chassi}", response_model=list[ChassiMessageOut], tags=["Vehicle Messages"])
-def get_chassi_messages(id_chassi: int, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
-    return db.query(MessageChassi).filter(MessageChassi.id_chassi == id_chassi).order_by(MessageChassi.created_at.asc()).all()
+def get_chassi_messages(id_chassi: int, limit: int = 100, offset: int = 0, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    # Optimization: Order by PK index instead of unindexed created_ad, and limit to recent 100
+    return db.query(MessageChassi).filter(MessageChassi.id_chassi == id_chassi).order_by(MessageChassi.id_message.desc()).limit(limit).offset(offset).all()
 
 @router.post("/chassi/{id_chassi}", response_model=ChassiMessageOut, status_code=201, tags=["Vehicle Messages"])
 def create_chassi_message(

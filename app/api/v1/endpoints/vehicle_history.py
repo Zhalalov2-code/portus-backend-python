@@ -43,4 +43,5 @@ def get_vehicle_history(
     if vehicle_nummer:
         query = query.filter(VehicleHistory.vehicle_nummer == vehicle_nummer)
         
-    return query.order_by(VehicleHistory.started_at.desc(), VehicleHistory.id.desc()).all()
+    # Optimization: Order by PK index instead of unindexed started_at, and limit to recent 100
+    return query.order_by(VehicleHistory.id.desc()).limit(100).all()

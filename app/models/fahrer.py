@@ -16,8 +16,6 @@ class Fahrer(Base):
     lastname: Mapped[str] = mapped_column(String(30), nullable=False)
     lkw: Mapped[str] = mapped_column(String(300), nullable=False)
     chassi: Mapped[str] = mapped_column(String(300), nullable=False)
-    phone: Mapped[str] = mapped_column(String(255), nullable=False)
-    terms: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     push_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 class FahrerRegAttempt(Base):
