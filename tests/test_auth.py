@@ -41,10 +41,8 @@ def test_fahrer_login_success(client, db_session):
         password=get_password_hash("driverpass"),
         name="Driver",
         lastname="Test",
-        phone="123456789",
         lkw="",
-        chassi="",
-        terms=1
+        chassi=""
     )
     db_session.add(fahrer)
     db_session.commit()

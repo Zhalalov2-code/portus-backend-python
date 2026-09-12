@@ -30,9 +30,7 @@ def driver_user(db_session):
         name="Driver",
         lastname="One",
         lkw="LKW1",
-        chassi="CHASSI1",
-        phone="123",
-        terms=1
+        chassi="CHASSI1"
     )
     db_session.add(fahrer)
     db_session.commit()

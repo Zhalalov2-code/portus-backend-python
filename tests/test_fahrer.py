@@ -8,7 +8,6 @@ def test_create_fahrer(admin_client, db_session):
     response = admin_client.post("/api/v1/fahrer", json={
         "name": "Ivan",
         "lastname": "Petrov",
-        "phone": "+49123456789",
         "password": "driverpass",
         "lkw": "B-LKW-123",
         "chassi": "C-123"
@@ -17,7 +16,6 @@ def test_create_fahrer(admin_client, db_session):
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "Ivan"
-    assert data["phone"] == "+49123456789"
     assert "driver_code" in data
     driver_id = data["id_fahrer"]
 
@@ -38,7 +36,6 @@ def test_update_fahrer(admin_client, db_session):
     create_resp = admin_client.post("/api/v1/fahrer", json={
         "name": "ToUpdate",
         "lastname": "Driver",
-        "phone": "000000",
         "password": "pwd"
     })
     driver_id = create_resp.json()["id_fahrer"]
@@ -46,19 +43,16 @@ def test_update_fahrer(admin_client, db_session):
     # Update it
     update_resp = admin_client.put(f"/api/v1/fahrer/{driver_id}", json={
         "name": "UpdatedName",
-        "phone": "111111"
     })
     
     assert update_resp.status_code == 200
     assert update_resp.json()["name"] == "UpdatedName"
-    assert update_resp.json()["phone"] == "111111"
 
 def test_delete_fahrer(admin_client, db_session):
     # Create one to delete
     create_resp = admin_client.post("/api/v1/fahrer", json={
         "name": "ToDelete",
         "lastname": "Driver",
-        "phone": "000000",
         "password": "pwd"
     })
     driver_id = create_resp.json()["id_fahrer"]
