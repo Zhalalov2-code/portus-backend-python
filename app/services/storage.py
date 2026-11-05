@@ -22,7 +22,14 @@ logger = logging.getLogger("app.services.storage")
 
 # Разделы бакета. Список закрытый: kind приходит из URL, и без белого списка
 # он позволил бы адресовать произвольные ключи.
-UPLOAD_KINDS = ("lkw", "chassi", "transport_documents", "instruction_files", 'instruction_videos')
+UPLOAD_KINDS = (
+    "lkw",
+    "chassi",
+    "transport_documents",
+    "instruction_files",
+    "instruction_videos",
+    "vacation_attachments",
+)
 
 _CHUNK_SIZE = 1024 * 1024
 # До этого размера тело загрузки остаётся в памяти, дальше уходит во временный файл.

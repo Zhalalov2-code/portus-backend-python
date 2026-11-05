@@ -80,7 +80,7 @@ def _assert_upload_access(subject: dict | None, db: Session, kind: str, filename
         assert_vehicle_access(subject, db, id_chassi=msg.id_chassi)
         return
 
-    # Instructions / transport docs: staff always; drivers may read instruction media.
+    # Instructions / transport / AU attachments: staff only (drivers use own flows).
     if subject.get("type") == "user":
         return
     if kind in ("instruction_files", "instruction_videos", "transport_documents"):

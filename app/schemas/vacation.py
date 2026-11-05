@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class VacationBase(BaseModel):
@@ -63,6 +63,8 @@ class VacationOut(VacationBase):
     approved_at: datetime | None = None
 
     substitute_id: int | None = None
+    attachment_path: str | None = None
+    attachment_filename: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -121,6 +123,16 @@ class VacationSummary(BaseModel):
     remaining_days: float
     # Was sich noch verplanen lässt — offene Anträge bereits abgezogen.
     available_days: float
+
+
+class VacationSummaryUpdate(BaseModel):
+    """HR/admin correction of yearly entitlement and carryover."""
+    requester_id: int | None = None
+    user_id: int
+    year: int
+    base_days: int = Field(..., ge=0, le=365)
+    carryover_days: float = Field(..., ge=0, le=365)
+    carryover_deadline: date | None = None
 
 
 class Holiday(BaseModel):

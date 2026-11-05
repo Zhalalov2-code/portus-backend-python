@@ -59,6 +59,10 @@ class Vacation(Base):
     # Vertretung während der Abwesenheit.
     substitute_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
+    # AU / sick-note attachment (stored object name under vacation_attachments/).
+    attachment_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    attachment_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Gelöschte Einträge werden nur ausgeblendet, nicht entfernt: wer wann was
     # gestrichen hat, muss nachvollziehbar bleiben. Alle Abfragen filtern auf
     # `deleted_at IS NULL`.
@@ -81,10 +85,15 @@ class VacationEntitlement(Base):
     Tabelle würde eine Anpassung des Anspruchs rückwirkend auch den Übertrag
     vergangener Jahre neu berechnen. Fehlt ein Eintrag, gilt der aktuelle Wert
     aus dem Benutzerprofil.
+
+    `carryover_days` / `carryover_deadline`, wenn gesetzt, überschreiben die
+    automatisch berechneten Übertragswerte (HR-Korrektur).
     """
     __tablename__ = "vacation_entitlements"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     year: Mapped[int] = mapped_column(primary_key=True)
     days_per_year: Mapped[int] = mapped_column(nullable=False)
+    carryover_days: Mapped[float | None] = mapped_column(Numeric(5, 1, asdecimal=False), nullable=True)
+    carryover_deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

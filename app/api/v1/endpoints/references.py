@@ -88,13 +88,20 @@ def get_references(entity_type: str, db: Session = Depends(get_db), subject: dic
     model = MODELS_MAP[entity_type]
     return db.query(model).all()
 
+def _reference_payload(entity_type: str, data: dict) -> dict:
+    """Drop department-only fields for kunden/dienstleistungen."""
+    if entity_type != "departments":
+        data.pop("max_concurrent_absences", None)
+    return data
+
+
 @router.post("/{entity_type}", response_model=ReferenceOut, status_code=201, tags=["References"])
 def create_reference(entity_type: str, payload: ReferenceCreate, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     if entity_type not in MODELS_MAP:
         raise HTTPException(status_code=404, detail="Entity type not found")
     model = MODELS_MAP[entity_type]
-    
-    item = model(**payload.model_dump())
+
+    item = model(**_reference_payload(entity_type, payload.model_dump(exclude_unset=True)))
     db.add(item)
     safe_commit(db, item)
     broadcaster.publish_sync("references", entity_event(_entity_for(entity_type), "created", id=item.id))
@@ -109,8 +116,11 @@ def update_reference(entity_type: str, item_id: int, payload: ReferenceUpdate, d
     item = db.query(model).filter(model.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Not found")
-        
-    for field, value in payload.model_dump(exclude_unset=True).items():
+
+    updates = _reference_payload(entity_type, payload.model_dump(exclude_unset=True))
+    if not updates:
+        raise HTTPException(status_code=400, detail="Keine Änderungen angegeben")
+    for field, value in updates.items():
         setattr(item, field, value)
         
     safe_commit(db, item)

@@ -1,19 +1,24 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ReferenceBase(BaseModel):
     name: str
 
 class ReferenceCreate(ReferenceBase):
-    pass
+    # Only meaningful for departments; ignored for kunden/dienstleistungen.
+    max_concurrent_absences: int | None = Field(None, ge=1, le=50)
 
-class ReferenceUpdate(ReferenceBase):
-    pass
+class ReferenceUpdate(BaseModel):
+    name: str | None = None
+    max_concurrent_absences: int | None = Field(None, ge=1, le=50)
 
-class ReferenceOut(ReferenceBase):
+class ReferenceOut(BaseModel):
     id: int
+    name: str
+    max_concurrent_absences: int | None = None
+
     model_config = ConfigDict(from_attributes=True)
 
 class DetachLocationOut(BaseModel):
