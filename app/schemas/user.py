@@ -31,3 +31,8 @@ class UserOut(UserBase):
     modules: list[str] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str

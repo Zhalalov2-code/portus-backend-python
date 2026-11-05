@@ -8,8 +8,8 @@ from app.core.database import get_db, safe_commit
 from app.core.security import (
     get_current_admin,
     get_current_subject,
-    get_current_user,
     is_admin,
+    require_module,
 )
 from app.models.inventory import (
     InventoryCategory,
@@ -88,7 +88,7 @@ def get_inventory_items(
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("lager"))
 ):
     """
     Paged list of inventory items with category/unit details and stock status.
@@ -152,7 +152,7 @@ def get_inventory_items(
     return ItemsPage(items=items, total=total, limit=limit, offset=offset)
 
 @router.get("/items/{item_id}", response_model=InventoryItemDetail, tags=["Inventory"])
-def get_inventory_item(item_id: int, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def get_inventory_item(item_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Get a single inventory item together with its movement history.
     """
@@ -174,7 +174,7 @@ def get_inventory_item(item_id: int, db: Session = Depends(get_db), current_user
     return {"item": item_out, "transactions": transactions}
 
 @router.post("/items", response_model=InventoryItemOut, status_code=201, tags=["Inventory"])
-def create_inventory_item(payload: InventoryItemCreate, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def create_inventory_item(payload: InventoryItemCreate, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Create a new inventory item.
     """
@@ -187,7 +187,7 @@ def create_inventory_item(payload: InventoryItemCreate, db: Session = Depends(ge
     return item
 
 @router.put("/items/{item_id}", response_model=InventoryItemOut, tags=["Inventory"])
-def update_inventory_item(item_id: int, payload: InventoryItemUpdate, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def update_inventory_item(item_id: int, payload: InventoryItemUpdate, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Update an inventory item.
     """
@@ -234,7 +234,7 @@ def delete_inventory_item(item_id: int, db: Session = Depends(get_db), current_u
     return {"status": 200, "message": "Позиция деактивирована"}
 
 @router.post("/consume", response_model=InventoryTransactionOut, tags=["Inventory Transactions"])
-def consume_item(payload: ConsumeRequest, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def consume_item(payload: ConsumeRequest, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Consume stock for a specific vehicle (lkw / chassi). Atomic transaction.
     """
@@ -281,7 +281,7 @@ def consume_item(payload: ConsumeRequest, db: Session = Depends(get_db), current
     return transaction
 
 @router.post("/receive", response_model=InventoryTransactionOut, tags=["Inventory Transactions"])
-def receive_item(payload: ReceiveRequest, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def receive_item(payload: ReceiveRequest, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Receive stock (Goods Receipt).
     """
@@ -317,7 +317,7 @@ def receive_item(payload: ReceiveRequest, db: Session = Depends(get_db), current
     return transaction
 
 @router.post("/adjust", response_model=InventoryTransactionOut, tags=["Inventory Transactions"])
-def adjust_item(payload: AdjustRequest, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+def adjust_item(payload: AdjustRequest, db: Session = Depends(get_db), current_user: dict = Depends(require_module("lager"))):
     """
     Manual adjustment of stock (Plus or Minus). Requires a comment.
     """
@@ -471,7 +471,7 @@ def get_transactions(
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("lager"))
 ):
     """
     Inventory transactions history (append-only ledger), newest first.

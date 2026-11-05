@@ -169,6 +169,13 @@ def get_holidays(
     return [Holiday(date=d, name=n) for d, n in sorted(holidays_map.items())]
 
 
+def _can_view_others_vacations(user: dict[str, Any], db: Session) -> bool:
+    role = user.get("role", "").lower()
+    if role in ("admin", "owner", "teamleiter", "department_head"):
+        return True
+    return is_hr_user(user, db) or is_manager_user(user, db)
+
+
 @router.get("", response_model=list[VacationOut], tags=["Vacations"])
 def get_vacations(
     user_id: int | None = Query(None),
@@ -181,10 +188,34 @@ def get_vacations(
     current_user: dict = Depends(get_current_user),
 ):
     stmt = select(Vacation).where(Vacation.deleted_at.is_(None))
+    role = current_user.get("role", "").lower()
+    self_id = current_user["id"]
+    can_view_others = _can_view_others_vacations(current_user, db)
+
+    # Scope: regular staff see only themselves; teamleiter — own department;
+    # HR/manager/admin/owner — broader filters below.
+    if not can_view_others:
+        stmt = stmt.where(Vacation.user_id == self_id)
+        if user_id is not None and user_id != self_id:
+            raise HTTPException(status_code=403, detail="Нет доступа к отпускам других сотрудников")
+    elif role in ("teamleiter", "department_head") and not is_hr_user(current_user, db) and not is_manager_user(current_user, db) and role not in ("admin", "owner"):
+        dept_id = current_user.get("department_id")
+        stmt = stmt.where(
+            or_(Vacation.user_id == self_id, Vacation.department_id == dept_id)
+        )
+        if user_id is not None and user_id != self_id:
+            target = db.scalar(select(User).where(User.id == user_id))
+            if not target or target.department_id != dept_id:
+                raise HTTPException(status_code=403, detail="Нет доступа к отпускам других сотрудников")
 
     if user_id:
         stmt = stmt.where(Vacation.user_id == user_id)
     if department_id:
+        if not can_view_others:
+            raise HTTPException(status_code=403, detail="Нет доступа к фильтру по отделу")
+        if role in ("teamleiter", "department_head") and not is_hr_user(current_user, db) and not is_manager_user(current_user, db) and role not in ("admin", "owner"):
+            if department_id != current_user.get("department_id"):
+                raise HTTPException(status_code=403, detail="Нет доступа к этому отделу")
         stmt = stmt.where(Vacation.department_id == department_id)
     if status:
         stmt = stmt.where(Vacation.status == status)
@@ -223,6 +254,17 @@ def get_my_summary(
 ):
     target_user_id = user_id or current_user["id"]
     target_year = year or date.today().year
+
+    if target_user_id != current_user["id"]:
+        role = current_user.get("role", "").lower()
+        if role in ("admin", "owner") or is_hr_user(current_user, db) or is_manager_user(current_user, db):
+            pass
+        elif role in ("teamleiter", "department_head"):
+            target_preview = db.scalar(select(User).where(User.id == target_user_id))
+            if not target_preview or target_preview.department_id != current_user.get("department_id"):
+                raise HTTPException(status_code=403, detail="Нет доступа к сводке другого сотрудника")
+        else:
+            raise HTTPException(status_code=403, detail="Нет доступа к сводке другого сотрудника")
 
     target_user = db.scalar(select(User).where(User.id == target_user_id))
     if not target_user:

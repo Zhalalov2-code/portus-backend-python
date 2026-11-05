@@ -5,7 +5,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     APP_NAME: str = "Portus API"
-    APP_ENV: str = "development"
+    # Prefer production-safe defaults: forgotten env must not open localhost CORS
+    # or accept plaintext passwords from the PHP migration era.
+    APP_ENV: str = "production"
     DEBUG: bool = False
 
     # Database
@@ -49,9 +51,9 @@ class Settings(BaseSettings):
     UPLOADS_REQUIRE_AUTH: bool = True
 
     # Legacy accounts may still store plaintext passwords migrated from PHP.
-    # When enabled, a plaintext match transparently upgrades to bcrypt. Disable
-    # once all accounts have been re-hashed.
-    ALLOW_PLAINTEXT_LOGIN: bool = True
+    # When enabled, a plaintext match transparently upgrades to bcrypt. Keep
+    # disabled unless a migration is actively in progress.
+    ALLOW_PLAINTEXT_LOGIN: bool = False
 
     @property
     def b2_region(self) -> str:

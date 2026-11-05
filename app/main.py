@@ -5,7 +5,6 @@ import os
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse, FileResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -103,13 +102,10 @@ for _uploads_prefix in (
         include_in_schema=False,
     )
 
+# Local download directory is used only when B2 is unset (dev/fallback).
+# Files are served exclusively through authenticated serve_upload — never via
+# a public StaticFiles mount.
 os.makedirs('app/api/downloads', exist_ok=True)
-
-app.mount(
-    PROJECT_PREFIX + '/api/downloads',
-    StaticFiles(directory='app/api/downloads'),
-    name='downloads'
-)
 
 @app.get(PROJECT_PREFIX + '/api/v1/version.json', tags=['App Version'])
 def get_version_json():

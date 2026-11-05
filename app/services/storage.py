@@ -186,7 +186,8 @@ def url_for(kind: str, file_name: str) -> str:
     key = build_key(kind, file_name)
     
     if missing_settings():
-        return f"/portusAdminApi/api/downloads/{key}"
+        # Authenticated uploads handler (not the old public /api/downloads mount).
+        return f"/portusAdminApi/api/uploads/{key}"
 
     if settings.B2_PUBLIC_BASE_URL:
         return f"{settings.B2_PUBLIC_BASE_URL.rstrip('/')}/{quote(key)}"

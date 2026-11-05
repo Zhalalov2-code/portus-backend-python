@@ -42,14 +42,12 @@ class TaskUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     department_id: int | None = None
-    creator_id: int | None = None
+    # creator_id / notify flags are server-owned — not client-writable.
     assignee_id: int | None = None
     urgency: Literal['low', 'medium', 'high', 'urgent'] | None = None
     importance: Literal['low', 'medium', 'high', 'critical'] | None = None
     status: Literal['new', 'in_progress', 'clarification', 'done'] | None = None
     due_date: datetime | None = None
-    deadline_notified: int | None = None
-    overdue_notified: int | None = None
 
 class TaskChecklistCreate(BaseModel):
     title: str

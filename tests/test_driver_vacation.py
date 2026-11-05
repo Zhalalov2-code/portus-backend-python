@@ -212,12 +212,14 @@ def test_delete_driver_vacation_as_driver(client, driver_token):
     Проверяем, что сам водитель может удалить свой отпуск.
     """
     # 1. Сначала создаем отпуск
+    start = next_week + timedelta(days=200)
+    end = start + timedelta(days=9)
     create_response = client.post(
         "/api/v1/driver-vacations",
         headers={"Authorization": f"Bearer {driver_token}"},
         json={
-            "start_date": "2026-10-01",
-            "end_date": "2026-10-10",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
             "count_day_vacation": 10,
             "driver_comment": "Test delete"
         }
@@ -236,12 +238,14 @@ def test_delete_driver_vacation_as_manager(client, driver_token, teamlead_token)
     """
     Проверяем, что менеджер (owner / teamleiter) может удалить отпуск водителя.
     """
+    start = next_week + timedelta(days=220)
+    end = start + timedelta(days=4)
     create_response = client.post(
         "/api/v1/driver-vacations",
         headers={"Authorization": f"Bearer {driver_token}"},
         json={
-            "start_date": "2026-10-15",
-            "end_date": "2026-10-20",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
             "count_day_vacation": 5,
             "driver_comment": "Test delete by manager"
         }

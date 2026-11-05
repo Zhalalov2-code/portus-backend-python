@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_user
+from app.core.security import require_module
 from app.models.dispo import DispoOrder
 from app.schemas.dispo import DispoOrderCreate, DispoOrderOut, DispoOrderUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
@@ -25,7 +25,7 @@ def get_all_dispo_orders(
     limit: int | None = Query(None, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("dispo"))
 ):
     """
     Get dispatching / customer orders, newest first, with optional filters.
@@ -81,7 +81,7 @@ def get_all_dispo_orders(
 def get_dispo_order_by_id(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("dispo"))
 ):
     """
     Get specific dispo order details.
@@ -95,7 +95,7 @@ def get_dispo_order_by_id(
 def create_dispo_order(
     payload: DispoOrderCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("dispo"))
 ):
     """
     Create a new dispo order.
@@ -115,7 +115,7 @@ def update_dispo_order(
     order_id: int,
     payload: DispoOrderUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("dispo"))
 ):
     """
     Update a dispo order.
@@ -138,7 +138,7 @@ def update_dispo_order(
 def delete_dispo_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("dispo"))
 ):
     """
     Delete a dispo order.

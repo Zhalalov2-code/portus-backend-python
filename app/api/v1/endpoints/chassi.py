@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_subject, get_current_user
+from app.core.security import get_current_subject, require_module
 from app.models.vehicle import Chassi
 from app.schemas.vehicle import ChassiCreate, ChassiOut, ChassiUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
@@ -40,7 +40,7 @@ def get_chassi_by_id(
 def create_chassi(
     payload: ChassiCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Create a new trailer chassi.
@@ -63,7 +63,7 @@ def update_chassi(
     chassi_id: int,
     payload: ChassiUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Update trailer chassi details.
@@ -87,7 +87,7 @@ def update_chassi(
 def delete_chassi(
     chassi_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Delete a trailer chassi.

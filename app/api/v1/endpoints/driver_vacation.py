@@ -18,6 +18,9 @@ ACTIVE_STATUSES = [
     'approved'
 ]
 
+# Drivers may edit/delete only while the request is still with the teamlead.
+DRIVER_MUTABLE_STATUSES = ('pending_teamlead',)
+
 
 
 @router.post('', response_model=VacationResponse, status_code=status.HTTP_201_CREATED)
@@ -52,13 +55,17 @@ def create_driver_vacation(
     if own_overlap:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "У водителя уже есть активная заявка на отпуск")
     
-    # Проверка 2: загружаем все пересекающиеся заявки других водителей
-    overlap_query = select(DriverVacation).where(
-        and_(
-            DriverVacation.status.in_(ACTIVE_STATUSES),
-            DriverVacation.start_date <= payload.end_date,
-            DriverVacation.end_date >= payload.start_date    
+    # Проверка 2: пересекающиеся заявки с блокировкой строк (anti race on capacity)
+    overlap_query = (
+        select(DriverVacation)
+        .where(
+            and_(
+                DriverVacation.status.in_(ACTIVE_STATUSES),
+                DriverVacation.start_date <= payload.end_date,
+                DriverVacation.end_date >= payload.start_date,
+            )
         )
+        .with_for_update()
     )
 
     existing_vacations = db.scalars(overlap_query).all()
@@ -131,8 +138,9 @@ def get_all_vacations(db: Session = Depends(get_db), subject: dict = Depends(get
 def get_blocked_dates(
     start_date: date,
     end_date: date,
-    db: Session = Depends(get_db)):  
-
+    db: Session = Depends(get_db),
+    subject: dict = Depends(get_current_subject),
+):
     if end_date < start_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Конечная дата не может быть раньше начальной")
 
@@ -174,11 +182,11 @@ def teamlead_decide(vacation_id: int, decision: VacationDecision, db: Session = 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
     
     vacation.teamlead_id = current_user.get("id")
-    vacation.teamlead_comment = "Одобрено Тимлидом"
-
     if decision.action == "approve":
+        vacation.teamlead_comment = decision.comment or "Одобрено Тимлидом"
         vacation.status = "pending_boss"
     else:
+        vacation.teamlead_comment = decision.comment or "Отклонено Тимлидом"
         vacation.status = "rejected_by_teamlead"
 
     safe_commit(db, vacation)
@@ -205,12 +213,12 @@ def boss_decide(vacation_id: int, decision: VacationDecision, db: Session = Depe
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = f"Нельзя изменить заявку в текущем статусе {vacation.status}")
     
     vacation.boss_id = current_user.get("id")
-    vacation.boss_comment = 'Одобрено руководством'
-
     if decision.action == "approve":
+        vacation.boss_comment = decision.comment or "Одобрено руководством"
         vacation.status = "approved"
     else:
-        vacation.status = "rejected_boss"
+        vacation.boss_comment = decision.comment or "Отклонено руководством"
+        vacation.status = "rejected_by_boss"
 
     safe_commit(db, vacation)
 
@@ -311,6 +319,16 @@ def delete_vacation(vacation_id: int, db: Session = Depends(get_db), subject: di
         user_id = subject["data"].get("id_fahrer")
         if vacation.id_fahrer != user_id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на удаление этой заявки")
+        if vacation.status not in DRIVER_MUTABLE_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Нельзя удалить заявку в статусе {vacation.status}. Отмените одобренный отпуск отдельно.",
+            )
+    elif vacation.status == "approved" and role != "owner":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Одобренный отпуск может удалить только owner",
+        )
     
     db.delete(vacation)
     safe_commit(db)
@@ -334,10 +352,45 @@ def edit_vacation(vacation_id: int, payload: VacationCreate, db: Session = Depen
 
     if vacation.id_fahrer != user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail = "У вас нет прав на редактирование этой заявки")
-    
+
+    if vacation.status not in DRIVER_MUTABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Нельзя редактировать заявку в статусе {vacation.status}",
+        )
+
+    # Re-check capacity for the new window (excluding this vacation).
+    overlap_query = (
+        select(DriverVacation)
+        .where(
+            and_(
+                DriverVacation.id != vacation.id,
+                DriverVacation.status.in_(ACTIVE_STATUSES),
+                DriverVacation.start_date <= payload.end_date,
+                DriverVacation.end_date >= payload.start_date,
+            )
+        )
+        .with_for_update()
+    )
+    existing_vacations = db.scalars(overlap_query).all()
+    blocked_dates: list[date] = []
+    current_day = payload.start_date
+    while current_day <= payload.end_date:
+        count = sum(1 for v in existing_vacations if v.start_date <= current_day <= v.end_date)
+        if count >= MAX_DRIVERS_PER_DAY:
+            blocked_dates.append(current_day)
+        current_day += timedelta(days=1)
+    if blocked_dates:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"На выбранные даты уже есть заявки {blocked_dates}, превышен лимит в {MAX_DRIVERS_PER_DAY} человека.",
+        )
+
     vacation.start_date = payload.start_date
     vacation.end_date = payload.end_date
     vacation.driver_comment = payload.driver_comment
+    if payload.count_day_vacation is not None:
+        vacation.count_day_vacation = payload.count_day_vacation
     if payload.absence_type:
         vacation.absence_type = payload.absence_type
 

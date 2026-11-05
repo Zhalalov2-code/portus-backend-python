@@ -8,10 +8,17 @@ from app.core.security import (
     get_current_user,
     get_password_hash,
     is_admin,
+    verify_password,
 )
 from app.models.user import User, UserModuleAccess
 from app.models.vacation import Vacation, VacationEntitlement
-from app.schemas.user import ACCESS_MODULES, UserCreate, UserOut, UserUpdate
+from app.schemas.user import (
+    ACCESS_MODULES,
+    ChangePasswordRequest,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
 from app.services.redis_broadcaster import broadcaster, entity_event
 
 router = APIRouter()
@@ -181,7 +188,14 @@ def update_user(
             raise HTTPException(status_code=400, detail="Имя пользователя уже занято")
         user.username = payload.username
 
+    # Self-service must not set a new password without proving the old one.
+    # Admin resets remain allowed on this update path.
     if payload.password:
+        if not admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Для смены пароля используйте отдельный эндпоинт смены пароля",
+            )
         user.password = get_password_hash(payload.password)
 
     if payload.name is not None:
@@ -213,6 +227,23 @@ def update_user(
     safe_commit(db, user)
     broadcaster.publish_sync("users", entity_event("user", "updated", id=user.id))
     return _with_modules(db, user)
+
+@router.post("/users/change_password", tags=["Users"])
+def change_user_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Change the current staff user's password (requires the old password)."""
+    user = db.query(User).filter(User.id == current_user["id"]).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    if not verify_password(payload.old_password, user.password):
+        raise HTTPException(status_code=400, detail="Неверный текущий пароль")
+    user.password = get_password_hash(payload.new_password)
+    safe_commit(db)
+    return {"status": 200, "message": "Пароль обновлен"}
+
 
 @router.delete("/users/{user_id}", tags=["Users"])
 def delete_user(

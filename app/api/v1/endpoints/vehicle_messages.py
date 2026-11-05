@@ -3,7 +3,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_subject, get_current_user
+from app.core.security import (
+    assert_vehicle_access,
+    get_current_subject,
+    get_current_user,
+    sender_type_for_subject,
+)
 from app.models.vehicle_message import MessageChassi, MessageLkw
 from app.schemas.vehicle_message import (
     ChassiMessageCreate,
@@ -17,6 +22,7 @@ router = APIRouter()
 
 @router.get("/lkw/{id_lkw}", response_model=list[VehicleMessageOut], tags=["Vehicle Messages"])
 def get_lkw_messages(id_lkw: int, limit: int = 100, offset: int = 0, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    assert_vehicle_access(subject, db, id_lkw=id_lkw)
     # Optimization: Order by PK index instead of unindexed created_ad, and limit to recent 100
     return db.query(MessageLkw).filter(MessageLkw.id_lkw == id_lkw).order_by(MessageLkw.id_message.desc()).limit(limit).offset(offset).all()
 
@@ -25,11 +31,12 @@ def create_lkw_message(
     id_lkw: int, 
     payload: VehicleMessageCreate, 
     db: Session = Depends(get_db), 
-    current_user: dict = Depends(get_current_subject)
+    subject: dict = Depends(get_current_subject)
 ):
+    assert_vehicle_access(subject, db, id_lkw=id_lkw)
     msg = MessageLkw(
         id_lkw=id_lkw,
-        type_sender=payload.type_sender,
+        type_sender=sender_type_for_subject(subject),
         text=payload.text
     )
     db.add(msg)
@@ -77,6 +84,7 @@ def delete_chassi_message(id_message: int, db: Session = Depends(get_db), curren
 
 @router.get("/chassi/{id_chassi}", response_model=list[ChassiMessageOut], tags=["Vehicle Messages"])
 def get_chassi_messages(id_chassi: int, limit: int = 100, offset: int = 0, db: Session = Depends(get_db), subject: dict = Depends(get_current_subject)):
+    assert_vehicle_access(subject, db, id_chassi=id_chassi)
     # Optimization: Order by PK index instead of unindexed created_ad, and limit to recent 100
     return db.query(MessageChassi).filter(MessageChassi.id_chassi == id_chassi).order_by(MessageChassi.id_message.desc()).limit(limit).offset(offset).all()
 
@@ -85,11 +93,12 @@ def create_chassi_message(
     id_chassi: int,
     payload: ChassiMessageCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_subject)
+    subject: dict = Depends(get_current_subject)
 ):
+    assert_vehicle_access(subject, db, id_chassi=id_chassi)
     msg = MessageChassi(
         id_chassi=id_chassi,
-        type_sender=payload.type_sender,
+        type_sender=sender_type_for_subject(subject),
         text=payload.text,
         action_type=payload.action_type if payload.action_type is not None else "",
         latitude=payload.latitude if payload.latitude is not None else 0.0,

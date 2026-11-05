@@ -154,12 +154,12 @@ def get_fahrer_by_id(
 def create_fahrer(
     payload: FahrerCreate,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     """
-    Create a new driver or self-register. The login code is issued by the
-    server and returned in the response.
-    IP rate-limited to max 5 registrations per hour.
+    Create a new driver (staff only). The login code is issued by the server
+    and returned in the response. IP rate-limited to max 5 creates per hour.
     """
     client_ip = request.client.host if request.client else "unknown"
 
@@ -217,7 +217,14 @@ def update_fahrer(
         fahrer.name = payload.name
     if payload.lastname is not None:
         fahrer.lastname = payload.lastname
+    # Drivers must use /fahrer/.../change_password (checks current password).
+    # Staff may reset a driver password via this update.
     if payload.password:
+        if not is_staff:
+            raise HTTPException(
+                status_code=403,
+                detail="Для смены пароля используйте отдельный эндпоинт смены пароля",
+            )
         fahrer.password = get_password_hash(payload.password)
     if payload.push_token is not None:
         fahrer.push_token = payload.push_token

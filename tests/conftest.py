@@ -21,6 +21,7 @@ def mock_publish_sync(*args, **kwargs): pass
 broadcaster.init = mock_init
 broadcaster.close = mock_close
 broadcaster.publish = mock_publish
+broadcaster.publish_event = mock_publish
 broadcaster.publish_sync = mock_publish_sync
 
 # Stub out B2 for the whole test session. There is no local storage backend any

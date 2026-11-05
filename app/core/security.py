@@ -322,3 +322,80 @@ def get_current_admin(current_user: dict[str, Any] = Depends(get_current_user)) 
             detail="Доступ запрещен (требуются права администратора)"
         )
     return current_user
+
+
+def user_has_module(user: dict[str, Any] | None, module: str) -> bool:
+    """True if the staff user is admin/owner or was granted `module`."""
+    if not user:
+        return False
+    if is_admin(user):
+        return True
+    return module in (user.get("modules") or [])
+
+
+def require_module(*modules: str):
+    """
+    FastAPI dependency factory: staff must hold at least one of the given
+    dashboard modules. Admin/owner always pass. Use on staff-only routes —
+    never on endpoints that drivers also call.
+    """
+    if not modules:
+        raise ValueError("require_module needs at least one module name")
+
+    def _dependency(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+        if is_admin(current_user):
+            return current_user
+        granted = set(current_user.get("modules") or [])
+        if not granted.intersection(modules):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Доступ запрещен (нет прав на модуль)",
+            )
+        return current_user
+
+    return _dependency
+
+
+def assert_vehicle_access(
+    subject: dict[str, Any],
+    db: Session,
+    *,
+    id_lkw: int | None = None,
+    id_chassi: int | None = None,
+) -> None:
+    """
+    Staff may access any vehicle. Drivers may only access the LKW/chassi
+    currently assigned to them (matched by plate/number, not by PK).
+    """
+    if subject.get("type") == "user":
+        return
+    if subject.get("type") != "fahrer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Доступ запрещен",
+        )
+
+    data = subject.get("data") or {}
+    if id_lkw is not None:
+        from app.models.vehicle import Lkw
+
+        lkw = db.query(Lkw).filter(Lkw.id_lkw == id_lkw).first()
+        if not lkw or str(data.get("lkw") or "") != str(lkw.lkw_nummer):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Нет доступа к этому транспорту",
+            )
+    if id_chassi is not None:
+        from app.models.vehicle import Chassi
+
+        chassi = db.query(Chassi).filter(Chassi.id_chassi == id_chassi).first()
+        if not chassi or str(data.get("chassi") or "") != str(chassi.chassi_nummer):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Нет доступа к этому транспорту",
+            )
+
+
+def sender_type_for_subject(subject: dict[str, Any]) -> str:
+    """Server-side message sender role — never trust the client body."""
+    return "fahrer" if subject.get("type") == "fahrer" else "user"

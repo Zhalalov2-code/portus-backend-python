@@ -2,11 +2,11 @@ import os
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_subject, get_upload_subject
+from app.core.security import assert_vehicle_access, get_current_subject, get_upload_subject
 from app.models.vehicle_message import FilesChassi, FilesLkw, MessageChassi, MessageLkw
 from app.schemas.vehicle_message import FilesChassiOut, FilesLkwOut
 from app.services import storage
@@ -50,9 +50,48 @@ def _save_upload(upload: UploadFile, kind: str) -> str:
     return unique_name
 
 
+def _assert_upload_access(subject: dict | None, db: Session, kind: str, filename: str) -> None:
+    """Object-level check for vehicle attachments; other kinds need any valid token."""
+    if subject is None:
+        # UPLOADS_REQUIRE_AUTH is off — serve_upload already allowed anonymous.
+        return
+
+    if kind == "lkw":
+        row = db.query(FilesLkw).filter(FilesLkw.file_name == filename).first()
+        if not row:
+            if subject.get("type") == "user":
+                return
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        msg = db.query(MessageLkw).filter(MessageLkw.id_message == row.id_message).first()
+        if not msg:
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        assert_vehicle_access(subject, db, id_lkw=msg.id_lkw)
+        return
+
+    if kind == "chassi":
+        row = db.query(FilesChassi).filter(FilesChassi.file_name == filename).first()
+        if not row:
+            if subject.get("type") == "user":
+                return
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        msg = db.query(MessageChassi).filter(MessageChassi.id_message == row.id_message).first()
+        if not msg:
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        assert_vehicle_access(subject, db, id_chassi=msg.id_chassi)
+        return
+
+    # Instructions / transport docs: staff always; drivers may read instruction media.
+    if subject.get("type") == "user":
+        return
+    if kind in ("instruction_files", "instruction_videos", "transport_documents"):
+        return
+    raise HTTPException(status_code=403, detail="Доступ запрещен")
+
+
 def serve_upload(
     kind: str,
     filename: str,
+    db: Session = Depends(get_db),
     subject: dict | None = Depends(get_upload_subject),
 ):
     """Отдать файл по историческому пути /api/uploads/{kind}/{name}.
@@ -67,6 +106,16 @@ def serve_upload(
     """
     if kind not in storage.UPLOAD_KINDS or not storage.is_safe_name(filename):
         raise HTTPException(status_code=404, detail="Файл не найден")
+
+    _assert_upload_access(subject, db, kind, filename)
+
+    # Local fallback when B2 is not configured — still goes through this
+    # authenticated handler (never a public StaticFiles mount).
+    if storage.missing_settings():
+        local_path = os.path.join("app", "api", "downloads", kind, filename)
+        if not os.path.isfile(local_path):
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        return FileResponse(local_path)
 
     try:
         url = storage.url_for(kind, filename)
@@ -85,6 +134,10 @@ def get_files_lkw(
     subject: dict = Depends(get_current_subject),
 ):
     """Files attached to a truck message."""
+    msg = db.query(MessageLkw).filter(MessageLkw.id_message == id_message).first()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Сообщение не найдено")
+    assert_vehicle_access(subject, db, id_lkw=msg.id_lkw)
     return (
         db.query(FilesLkw)
         .filter(FilesLkw.id_message == id_message)
@@ -100,6 +153,10 @@ def get_files_chassi(
     subject: dict = Depends(get_current_subject),
 ):
     """Files attached to a trailer message."""
+    msg = db.query(MessageChassi).filter(MessageChassi.id_message == id_message).first()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Сообщение не найдено")
+    assert_vehicle_access(subject, db, id_chassi=msg.id_chassi)
     return (
         db.query(FilesChassi)
         .filter(FilesChassi.id_message == id_message)
@@ -125,8 +182,10 @@ def upload_lkw_file(
         raise HTTPException(status_code=400, detail="Файл не передан")
 
     message_id = _resolve_message_id(path_id, id_message)
-    if not db.query(MessageLkw).filter(MessageLkw.id_message == message_id).first():
+    msg = db.query(MessageLkw).filter(MessageLkw.id_message == message_id).first()
+    if not msg:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
+    assert_vehicle_access(subject, db, id_lkw=msg.id_lkw)
 
     stored_name = _save_upload(upload, "lkw")
     item = FilesLkw(id_message=message_id, file_name=stored_name)
@@ -152,8 +211,10 @@ def upload_chassi_file(
         raise HTTPException(status_code=400, detail="Файл не передан")
 
     message_id = _resolve_message_id(path_id, id_message)
-    if not db.query(MessageChassi).filter(MessageChassi.id_message == message_id).first():
+    msg = db.query(MessageChassi).filter(MessageChassi.id_message == message_id).first()
+    if not msg:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
+    assert_vehicle_access(subject, db, id_chassi=msg.id_chassi)
 
     stored_name = _save_upload(upload, "chassi")
     item = FilesChassi(id_message=message_id, file_name=stored_name)

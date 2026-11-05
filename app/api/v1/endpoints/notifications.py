@@ -4,7 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_subject, get_current_user
+from app.core.security import get_current_admin, get_current_subject, get_current_user
 from app.models.notification import Notification
 from app.schemas.notification import (
     NotificationCreate,
@@ -49,10 +49,12 @@ def get_my_notifications(
 def create_notification(
     payload: NotificationCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_admin),
 ):
     """
     Create a new in-app notification for a staff user.
+    Restricted to admin/owner — regular staff must not inject inbox items for others.
+    System jobs use the notifier service directly.
     """
     notification = Notification(**payload.model_dump())
     db.add(notification)

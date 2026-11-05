@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_subject, get_current_user
+from app.core.security import get_current_subject, require_module
 from app.models.vehicle import Lkw
 from app.schemas.vehicle import LkwCreate, LkwOut, LkwUpdate
 from app.services.redis_broadcaster import broadcaster, entity_event
@@ -40,7 +40,7 @@ def get_lkw_by_id(
 def create_lkw(
     payload: LkwCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Create a new truck (LKW).
@@ -63,7 +63,7 @@ def update_lkw(
     lkw_id: int,
     payload: LkwUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Update truck details.
@@ -87,7 +87,7 @@ def update_lkw(
 def delete_lkw(
     lkw_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("fahrzeuge"))
 ):
     """
     Delete a truck.

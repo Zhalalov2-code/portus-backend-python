@@ -5,7 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_user
+from app.core.security import is_admin, require_module
 from app.models.task import Task, TaskChecklistItem, TaskComment, TaskHistory
 from app.models.user import User
 from app.schemas.task import (
@@ -26,6 +26,14 @@ router = APIRouter()
 
 def _task_event(action: str, task_id: int, **extra) -> dict:
     return entity_event("task", action, task_id=task_id, **extra)
+
+def _assert_task_access(task: Task, current_user: dict) -> None:
+    """Same visibility rule for reads and writes: admin/owner, or creator/assignee."""
+    if is_admin(current_user):
+        return
+    user_id = current_user.get("id")
+    if task.assignee_id != user_id and task.creator_id != user_id:
+        raise HTTPException(status_code=403, detail="Доступ запрещен")
 
 def _attach_relations(db: Session, tasks: list[Task]) -> None:
     """
@@ -102,7 +110,7 @@ def get_all_tasks(
     limit: int | None = Query(None, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Get tasks, newest first.
@@ -162,7 +170,7 @@ def get_all_tasks(
 def get_task_by_id(
     task_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Get task by ID with comments.
@@ -171,11 +179,7 @@ def get_task_by_id(
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
 
-    user_role = current_user.get("role", "").lower()
-    user_id = current_user.get("id")
-    if user_role not in ("admin", "owner") and task.assignee_id != user_id and task.creator_id != user_id:
-        raise HTTPException(status_code=403, detail="Доступ запрещен")
-
+    _assert_task_access(task, current_user)
     _attach_relations(db, [task])
     return task
 
@@ -184,7 +188,7 @@ def create_task(
     payload: TaskCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Create a new task and notify clients via WebSockets/Redis.
@@ -228,7 +232,7 @@ def update_task(
     payload: TaskUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Update task status or content.
@@ -236,6 +240,7 @@ def update_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     previous_status = task.status
     previous_assignee = task.assignee_id
@@ -296,7 +301,7 @@ def delete_task(
     task_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Delete task and its comments.
@@ -304,6 +309,7 @@ def delete_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     db.query(TaskComment).filter(TaskComment.task_id == task_id).delete()
     db.delete(task)
@@ -318,7 +324,7 @@ def add_task_comment(
     task_id: int,
     payload: TaskCommentCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     """
     Add a comment to a task.
@@ -326,6 +332,7 @@ def add_task_comment(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     comment = TaskComment(
         task_id=task_id,
@@ -348,11 +355,12 @@ def add_task_checklist(
     payload: TaskChecklistCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     item = TaskChecklistItem(task_id=task_id, title=payload.title)
     db.add(item)
@@ -367,11 +375,15 @@ def update_task_checklist(
     payload: TaskChecklistUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     item = db.query(TaskChecklistItem).filter(TaskChecklistItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Чек-лист не найден")
+    task = db.query(Task).filter(Task.id == item.task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     if payload.title is not None:
         item.title = payload.title
@@ -388,11 +400,15 @@ def delete_task_checklist(
     item_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_module("aufgaben"))
 ):
     item = db.query(TaskChecklistItem).filter(TaskChecklistItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Чек-лист не найден")
+    task = db.query(Task).filter(Task.id == item.task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    _assert_task_access(task, current_user)
 
     task_id = item.task_id
     db.delete(item)
