@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     auth,
     chassi,
+    clothing,
     dispo,
     driver_vacation,
     driver_instructions,
@@ -32,6 +33,7 @@ api_router.include_router(tasks.router)
 api_router.include_router(dispo.router)
 api_router.include_router(notifications.router)
 api_router.include_router(inventory.router, prefix="/inventory")
+api_router.include_router(clothing.router, prefix="/clothing")
 api_router.include_router(vacations.router, prefix="/vacations")
 api_router.include_router(files.router)
 api_router.include_router(references.router, prefix="/references")

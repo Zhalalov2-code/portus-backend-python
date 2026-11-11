@@ -1,6 +1,7 @@
 from app.models.dispo import DispoOrder
 from app.models.fahrer import Fahrer, FahrerRegAttempt
 from app.models.inspection import VehicleDocument
+from app.models.clothing import ClothingItem, ClothingTransaction
 from app.models.inventory import (
     InventoryCategory,
     InventoryItem,
@@ -36,6 +37,8 @@ __all__ = [
     "InventoryCategory",
     "InventoryItem",
     "InventoryTransaction",
+    "ClothingItem",
+    "ClothingTransaction",
     "Kunde",
     "Dienstleistung",
     "Department",

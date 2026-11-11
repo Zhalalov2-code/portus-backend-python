@@ -140,12 +140,16 @@ def get_inventory_items(
 
     # Last movement per item — one grouped query instead of one per row.
     if rows:
-        last_moves = dict(
-            db.query(InventoryTransaction.item_id, func.max(InventoryTransaction.created_at))
+        last_moves = {
+            item_id: created_at
+            for item_id, created_at in db.query(
+                InventoryTransaction.item_id,
+                func.max(InventoryTransaction.created_at),
+            )
             .filter(InventoryTransaction.item_id.in_([r.id for r in rows]))
             .group_by(InventoryTransaction.item_id)
             .all()
-        )
+        }
         for item in items:
             item.last_movement = last_moves.get(item.id)
 
