@@ -212,3 +212,43 @@ def url_for(kind: str, file_name: str) -> str:
     except Exception as exc:
         logger.exception("Не удалось подписать ссылку на %s", key)
         raise StorageError(str(exc)) from exc
+
+
+def open_object(kind: str, file_name: str):
+    """Открыть объект из B2 для проксирования через API.
+
+    Returns:
+        (body_stream, content_type, content_length_or_None)
+
+    Raises:
+        StorageError: конфиг / сеть / объект недоступен.
+        FileNotFoundError: объекта нет в бакете.
+    """
+    if kind not in UPLOAD_KINDS or not is_safe_name(file_name):
+        raise StorageError(f"Недопустимый ключ: {kind}/{file_name}")
+
+    if missing_settings():
+        import os
+
+        local_path = os.path.join("app", "api", "downloads", kind, file_name)
+        if not os.path.isfile(local_path):
+            raise FileNotFoundError(file_name)
+        # Caller should prefer FileResponse for local; this path is a safety net.
+        fh = open(local_path, "rb")
+        return fh, None, os.path.getsize(local_path)
+
+    key = build_key(kind, file_name)
+    try:
+        obj = _s3_client().get_object(Bucket=settings.B2_BUCKET_NAME, Key=key)
+    except Exception as exc:
+        # botocore ClientError 404/NoSuchKey
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+        if code in ("404", "NoSuchKey", "NotFound"):
+            raise FileNotFoundError(file_name) from exc
+        logger.exception("B2 get_object failed for %s", key)
+        raise StorageError(str(exc)) from exc
+
+    body = obj["Body"]
+    content_type = obj.get("ContentType") or None
+    content_length = obj.get("ContentLength")
+    return body, content_type, content_length

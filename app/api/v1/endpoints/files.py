@@ -1,8 +1,10 @@
+import mimetypes
 import os
 import uuid
+from typing import Iterator
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
@@ -94,18 +96,66 @@ def _assert_upload_access(subject: dict | None, db: Session, kind: str, filename
     raise HTTPException(status_code=403, detail="Доступ запрещен")
 
 
+def _guess_content_type(filename: str, content_type: str | None) -> str:
+    if content_type and content_type != "application/octet-stream":
+        return content_type
+    guessed, _ = mimetypes.guess_type(filename)
+    return guessed or "application/octet-stream"
+
+
+def _proxy_upload(kind: str, filename: str) -> StreamingResponse | FileResponse:
+    """Отдать байты через API (нужно для pdf.js / fetch — B2 без CORS)."""
+    if storage.missing_settings():
+        local_path = os.path.join("app", "api", "downloads", kind, filename)
+        if not os.path.isfile(local_path):
+            raise HTTPException(status_code=404, detail="Файл не найден")
+        return FileResponse(local_path)
+
+    try:
+        body, content_type, content_length = storage.open_object(kind, filename)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    except storage.StorageError:
+        raise HTTPException(status_code=502, detail="Хранилище недоступно")
+
+    media_type = _guess_content_type(filename, content_type)
+
+    def iter_chunks() -> Iterator[bytes]:
+        try:
+            while True:
+                chunk = body.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            close = getattr(body, "close", None)
+            if callable(close):
+                close()
+
+    headers = {"Content-Disposition": f'inline; filename="{filename}"'}
+    if content_length is not None:
+        headers["Content-Length"] = str(content_length)
+
+    return StreamingResponse(iter_chunks(), media_type=media_type, headers=headers)
+
+
 def serve_upload(
     kind: str,
     filename: str,
     db: Session = Depends(get_db),
     subject: dict | None = Depends(get_upload_subject),
+    proxy: bool = Query(
+        False,
+        description=(
+            "Стримить файл через API вместо 307 на B2. "
+            "Нужен для pdf.js/XHR: браузер иначе упирается в CORS бакета."
+        ),
+    ),
 ):
     """Отдать файл по историческому пути /api/uploads/{kind}/{name}.
 
-    Сам файл лежит в приватном бакете B2, поэтому приложение только подписывает
-    ссылку и переадресует на неё: байты идут от Backblaze напрямую клиенту, минуя
-    наш трафик. Путь сохранён ради обратной совместимости — ссылки в БД и в
-    клиентах переписывать не нужно.
+    По умолчанию — 307 на presigned B2 (байты мимо нашего трафика).
+    `?proxy=1` — стрим через API (для react-pdf и прочих fetch-клиентов).
 
     Токен принимается и заголовком, и параметром `?token=`: браузер не умеет
     слать заголовок из `<img src>`.
@@ -114,6 +164,9 @@ def serve_upload(
         raise HTTPException(status_code=404, detail="Файл не найден")
 
     _assert_upload_access(subject, db, kind, filename)
+
+    if proxy:
+        return _proxy_upload(kind, filename)
 
     # Local fallback when B2 is not configured — still goes through this
     # authenticated handler (never a public StaticFiles mount).
