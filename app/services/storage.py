@@ -28,6 +28,8 @@ UPLOAD_KINDS = (
     "transport_documents",
     "instruction_files",
     "instruction_videos",
+    "instruction_protocols",
+    "instruction_signatures",
     "vacation_attachments",
 )
 

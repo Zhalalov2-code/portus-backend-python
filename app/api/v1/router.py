@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     fahrer,
     files,
     inspections,
+    instruction_protocols,
     inventory,
     lkw,
     notifications,
@@ -41,5 +42,11 @@ api_router.include_router(inspections.router, prefix="/inspections")
 api_router.include_router(vehicle_messages.router, prefix="/messages")
 api_router.include_router(vehicle_history.router, prefix="/vehicle-history")
 api_router.include_router(driver_vacation.router, prefix="/driver-vacations")
+# protocols до /{id}, чтобы "protocols" не перехватывался как instruction_id
+api_router.include_router(
+    instruction_protocols.router,
+    prefix="/driver_instructions/protocols",
+    tags=["Instruction Protocols"],
+)
 api_router.include_router(driver_instructions.router, prefix="/driver_instructions", tags=["Driver Instructions"])
 api_router.include_router(websockets.router)

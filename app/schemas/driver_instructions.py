@@ -1,70 +1,58 @@
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from typing import List, Optional
 
-class DriverInstructionCreate(BaseModel):
-    """Создание новой инструкции"""
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class DriverInstructionFileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    name_instruction: str = Field(..., min_length=1, max_length=256, description='Название инструкции')
-    pdf_path: str = Field(..., max_length=500, description='Путь к PDF файлу инструкции')
-    pdf_filename: str = Field(...,min_length=1, max_length=255, description='Название пдф файла')
-    video_path: Optional[str] = Field(None, max_length=500, description='Путь к видео инструкции')
-    video_filename: Optional[str] = Field(None, max_length=255, description='Название видео')
-    version: str = Field(..., max_length=20, description='Версия инструкции')
-    is_active: bool = Field(default=True, description='Активна ли инструкция')
+    id: int
+    kind: str
+    file_path: str
+    filename: str
+    sort_order: int
+    created_at: Optional[datetime] = None
 
-    @field_validator('pdf_path')
-    @classmethod
-    def validate_pdf_path(cls, v):
-        if v is None:
-            return v
-        if not v.endswith('.pdf'):
-            raise ValueError('Файл должен быть PDF формате')
-        return v
 
-    @field_validator('video_path')
-    @classmethod
-    def validate_video_path(cls, v):
-        if v is None:
-            return v
-        if not v.endswith(('.mp4', '.avi', '.mov')):
-            raise ValueError('Видео должен быть в формате: mp4, avi, mov')
-        return v
+class DriverInstructionCreate(BaseModel):
+    """Создание новой инструкции (метаданные; файлы идут через multipart)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name_instruction: str = Field(..., min_length=1, max_length=256)
+    version: str = Field(..., max_length=20)
+    is_active: bool = Field(default=True)
 
 
 class DriverInstructionUpdate(BaseModel):
-    """Обновление инструкции"""
+    """Обновление метаданных инструкции."""
+
     model_config = ConfigDict(from_attributes=True)
-    
+
     name_instruction: Optional[str] = Field(None, min_length=1, max_length=256)
-    pdf_path: Optional[str] = Field(None, max_length=500)
-    pdf_filename: Optional[str] = Field(None, max_length=255)
-    video_path: Optional[str] = Field(None, max_length=500)
-    video_filename: Optional[str] = Field(None, max_length=255)
     version: Optional[str] = Field(None, max_length=20)
     is_active: Optional[bool] = Field(None)
 
-    @field_validator('pdf_path')
-    @classmethod
-    def validate_pdf_path(cls, v):
-        if v is None:
-            return v
-        if not v.endswith('.pdf'):
-            raise ValueError('Файл должен быть PDF формате')
-        return v
 
-    @field_validator('video_path')
-    @classmethod
-    def validate_video_path(cls, v):
-        if v is None:
-            return v
-        if not v.endswith(('.mp4', '.avi', '.mov')):
-            raise ValueError('Видео должен быть в формате: mp4, avi, mov')
-        return v
+class DriverInstructionResponse(BaseModel):
+    """Ответ: legacy-поля + список файлов."""
 
-class DriverInstructionResponse(DriverInstructionCreate):
-    """Ответная модель"""
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
+    name_instruction: str
+    pdf_path: str
+    pdf_filename: str
+    video_path: Optional[str] = None
+    video_filename: Optional[str] = None
+    version: str
+    is_active: bool
     created_at: datetime
-    update_at: datetime
+    update_at: Optional[datetime] = None
+    files: List[DriverInstructionFileResponse] = Field(default_factory=list)
+
+    @field_validator("files", mode="before")
+    @classmethod
+    def _none_files_to_list(cls, v):
+        return v or []

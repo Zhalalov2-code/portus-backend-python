@@ -83,7 +83,13 @@ def _assert_upload_access(subject: dict | None, db: Session, kind: str, filename
     # Instructions / transport / AU attachments: staff only (drivers use own flows).
     if subject.get("type") == "user":
         return
-    if kind in ("instruction_files", "instruction_videos", "transport_documents"):
+    if kind in (
+        "instruction_files",
+        "instruction_videos",
+        "instruction_protocols",
+        "instruction_signatures",
+        "transport_documents",
+    ):
         return
     raise HTTPException(status_code=403, detail="Доступ запрещен")
 

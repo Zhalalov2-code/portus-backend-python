@@ -17,6 +17,12 @@ from app.models.vacation import Vacation, VacationEntitlement
 from app.models.vehicle import Chassi, Lkw, VehicleHistory
 from app.models.vehicle_message import FilesChassi, FilesLkw, MessageChassi, MessageLkw
 from app.models.driver_vacation import DriverVacation
+from app.models.driver_instructions import DriverInstructions
+from app.models.driver_instruction_file import DriverInstructionFile
+from app.models.driver_instruction_protocol import (
+    DriverInstructionProtocol,
+    DriverInstructionProtocolItem,
+)
 
 __all__ = [
     "User",
@@ -48,4 +54,8 @@ __all__ = [
     "FilesLkw",
     "FilesChassi",
     "DriverVacation",
+    "DriverInstructions",
+    "DriverInstructionFile",
+    "DriverInstructionProtocol",
+    "DriverInstructionProtocolItem",
 ]
