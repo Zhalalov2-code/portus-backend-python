@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, status, Depends
 from app.schemas.driver_vacation import VacationCreate, VacationResponse, BlockedDatesResponse, VacationDecision
 from app.models.driver_vacation import DriverVacation
+from app.models.fahrer import Fahrer
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import select, and_
 from app.core.database import get_db, safe_commit
@@ -83,8 +84,11 @@ def create_driver_vacation(
     if blocked_dates:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail = f"На выбранные даты уже есть заявки {blocked_dates}, превышен лимит в {MAX_DRIVERS_PER_DAY} человека.")
 
+    fahrer = db.get(Fahrer, user_id)
+
     new_vacation = DriverVacation(
         id_fahrer = user_id,
+        driver_uid = fahrer.driver_uid if fahrer else None,
         start_date = payload.start_date,
         end_date = payload.end_date,
         count_day_vacation = payload.count_day_vacation,

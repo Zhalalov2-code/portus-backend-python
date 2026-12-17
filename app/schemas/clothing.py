@@ -185,7 +185,7 @@ class ClothingTransactionOut(BaseModel):
     item_name: str | None = None
     fahrer_name: str | None = None
     fahrer_lastname: str | None = None
-    driver_code: str | None = None
+    driver_uid: str | None = None
     user_name: str | None = None
     user_lastname: str | None = None
 

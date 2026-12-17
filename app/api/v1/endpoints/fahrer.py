@@ -33,10 +33,9 @@ def utcnow() -> datetime:
 
 
 
-# Driver codes look like "DR-9DF099": the prefix plus 6 uppercase hex chars,
-# matching the format the codes were originally backfilled with.
-DRIVER_CODE_PREFIX = "DR-"
-DRIVER_CODE_LENGTH = 6
+# Driver UIDs are 6 digits, issued by the server on creation.
+# The driver logs in with this UID.
+DRIVER_ID_LENGTH = 6
 
 def write_vehicle_history(db: Session, vehicle_type: str, vehicle_nummer: str, id_fahrer: int, fahrer_name: str):
     active = (
@@ -98,17 +97,17 @@ def detach_vehicle(db: Session, fahrer_id: int, vehicle_type: str):
         active.ended_at = utcnow()
         safe_commit(db)
 
-def generate_driver_code(db: Session) -> str:
+def generate_driver_uid(db: Session) -> str:
     """
-    Issue a fresh, unused driver code. The driver logs in with it, so it must
+    Issue a fresh, unused driver ID. The driver logs in with it, so it must
     be unique — retry on the (unlikely) collision instead of hitting the
     UNIQUE constraint.
     """
     for _ in range(20):
-        code = DRIVER_CODE_PREFIX + secrets.token_hex(DRIVER_CODE_LENGTH)[:DRIVER_CODE_LENGTH].upper()
-        if not db.query(Fahrer).filter(Fahrer.driver_code == code).first():
+        code = "".join(secrets.choice("0123456789") for _ in range(DRIVER_ID_LENGTH))
+        if not db.query(Fahrer).filter(Fahrer.driver_uid == code).first():
             return code
-    raise HTTPException(status_code=500, detail="Не удалось сгенерировать код водителя")
+    raise HTTPException(status_code=500, detail="Не удалось сгенерировать UID водителя")
 
 class PushTokenPayload(BaseModel):
     push_token: str
@@ -180,7 +179,7 @@ def create_fahrer(
 
     hashed_pwd = get_password_hash(payload.password)
     fahrer = Fahrer(
-        driver_code=generate_driver_code(db),
+        driver_uid=generate_driver_uid(db),
         name=payload.name,
         lastname=payload.lastname,
         password=hashed_pwd,

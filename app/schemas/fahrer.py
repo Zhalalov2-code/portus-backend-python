@@ -9,7 +9,7 @@ class FahrerBase(BaseModel):
     chassi: str = ""
     push_token: str | None = None
 
-# driver_code is issued by the server on creation and never changes afterwards,
+# driver_uid is issued by the server on creation and never changes afterwards,
 # so it is absent from both the create and the update payloads.
 class FahrerCreate(FahrerBase):
     password: str
@@ -24,7 +24,7 @@ class FahrerUpdate(BaseModel):
 
 class FahrerOut(FahrerBase):
     id_fahrer: int
-    driver_code: str | None = None
+    driver_uid: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,3 +1,6 @@
+import pytest
+from sqlalchemy.exc import IntegrityError
+
 from app.models.fahrer import Fahrer
 
 def test_get_fahrers_unauthorized(client):
@@ -16,14 +19,45 @@ def test_create_fahrer(admin_client, db_session):
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "Ivan"
-    assert "driver_code" in data
+    assert "driver_uid" in data
     driver_id = data["id_fahrer"]
 
     # Verify in DB
     db_fahrer = db_session.query(Fahrer).filter(Fahrer.id_fahrer == driver_id).first()
     assert db_fahrer is not None
     assert db_fahrer.name == "Ivan"
-    assert db_fahrer.driver_code is not None
+    assert db_fahrer.driver_uid is not None
+    assert len(db_fahrer.driver_uid) == 6
+    assert db_fahrer.driver_uid.isdigit()
+
+def test_driver_uid_is_unique(admin_client, db_session):
+    uids = []
+    for i in range(2):
+        resp = admin_client.post("/api/v1/fahrer", json={
+            "name": f"Driver{i}",
+            "lastname": "Unique",
+            "password": "driverpass",
+        })
+        assert resp.status_code == 201
+        uids.append(resp.json()["driver_uid"])
+
+    assert len(set(uids)) == 2
+    for uid in uids:
+        assert len(uid) == 6
+        assert uid.isdigit()
+
+    # Повтор того же driver_uid должен нарушать UNIQUE
+    db_session.add(Fahrer(
+        driver_uid=uids[0],
+        password="x",
+        name="Dup",
+        lastname="Dup",
+        lkw="",
+        chassi="",
+    ))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
 
 def test_get_fahrers(admin_client, db_session):
     # Retrieve the list of fahrers

@@ -8,7 +8,7 @@ class UserLoginRequest(BaseModel):
     password: str
 
 class DriverLoginRequest(BaseModel):
-    driver_code: str
+    driver_uid: str
     password: str
 
 class TokenResponse(BaseModel):

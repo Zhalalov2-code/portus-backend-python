@@ -443,7 +443,7 @@ def _query_transactions(
             ClothingItem.name,
             Fahrer.name,
             Fahrer.lastname,
-            Fahrer.driver_code,
+            Fahrer.driver_uid,
             User.name,
             User.lastname,
         )
@@ -480,7 +480,7 @@ def _query_transactions(
         item_name,
         fahrer_name,
         fahrer_lastname,
-        driver_code,
+        driver_uid,
         user_name,
         user_lastname,
     ) in rows:
@@ -490,7 +490,7 @@ def _query_transactions(
         out.item_name = item_name
         out.fahrer_name = fahrer_name
         out.fahrer_lastname = fahrer_lastname
-        out.driver_code = driver_code
+        out.driver_uid = driver_uid
         out.user_name = user_name
         out.user_lastname = user_lastname
         result.append(out)

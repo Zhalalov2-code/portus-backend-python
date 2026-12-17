@@ -12,6 +12,7 @@ class DriverVacation(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
     id_fahrer: Mapped[int] = mapped_column(ForeignKey("fahrer.id_fahrer"), nullable=False)
+    driver_uid: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     count_day_vacation: Mapped[int] = mapped_column(nullable=False)

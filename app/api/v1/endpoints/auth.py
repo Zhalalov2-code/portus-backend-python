@@ -190,21 +190,21 @@ def user_login(payload: UserLoginRequest, request: Request, db: Session = Depend
 @router.post("/auth/login/fahrer", response_model=TokenResponse, tags=["Auth"])
 def fahrer_login(payload: DriverLoginRequest, request: Request, db: Session = Depends(get_db)):
     """
-    Authenticate Driver (Fahrer) by driver_code and password.
+    Authenticate Driver (Fahrer) by driver_uid and password.
     Returns Bearer token.
     """
     client_ip = request.client.host if request.client else "unknown"
-    _check_login_rate_limit(f"fahrer:{client_ip}:{payload.driver_code.lower()}")
+    _check_login_rate_limit(f"fahrer:{client_ip}:{payload.driver_uid.strip().lower()}")
 
     fahrer = db.execute(
-        text("SELECT * FROM fahrer WHERE driver_code = :driver_code LIMIT 1"),
-        {"driver_code": payload.driver_code}
+        text("SELECT * FROM fahrer WHERE driver_uid = :driver_uid LIMIT 1"),
+        {"driver_uid": payload.driver_uid.strip().upper()}
     ).mappings().first()
 
     if not fahrer:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный код водителя или пароль"
+            detail="Неверный UID водителя или пароль"
         )
 
     valid_password = False
@@ -231,7 +231,7 @@ def fahrer_login(payload: DriverLoginRequest, request: Request, db: Session = De
     if not valid_password:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный код водителя или пароль"
+            detail="Неверный UID водителя или пароль"
         )
 
     fahrer_dict = dict(fahrer)

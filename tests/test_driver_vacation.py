@@ -25,7 +25,7 @@ def driver_user(db_session):
 
     fahrer = Fahrer(
         id_fahrer=user.id,
-        driver_code="D001",
+        driver_uid="D001",
         password="test",
         name="Driver",
         lastname="One",
@@ -87,6 +87,7 @@ def test_create_and_get_my_vacations(client, driver_token):
     response = client.post("/api/v1/driver-vacations", json=payload, headers=headers)
     assert response.status_code == 201
     vacation_id = response.json()["id"]
+    assert response.json()["driver_uid"] == "D001"
 
     # Test get_my_vacations
     response = client.get("/api/v1/driver-vacations/my-vacations", headers=headers)

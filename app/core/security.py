@@ -171,7 +171,7 @@ def resolve_token(db: Session, token: str) -> dict[str, Any] | None:
     elif subject_type == "fahrer":
         fahrer = db.execute(
             text(
-                "SELECT id_fahrer, driver_code, name, lastname, lkw, chassi "
+                "SELECT id_fahrer, driver_uid, name, lastname, lkw, chassi "
                 "FROM fahrer WHERE id_fahrer = :id LIMIT 1"
             ),
             {"id": subject_id}

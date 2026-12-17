@@ -144,6 +144,47 @@ def test_duplicate_name_rejected(admin_client, b2):
     assert second.status_code == 400
 
 
+def test_driver_sees_only_active_instructions(client, admin_client, db_session, b2):
+    from app.core.security import get_password_hash, issue_token
+    from app.models.fahrer import Fahrer
+
+    active = admin_client.post(
+        "/api/v1/driver_instructions",
+        data={"name_instruction": "Active Guide", "version": "1"},
+        files=[("pdf_files", _pdf_bytes())],
+    )
+    inactive = admin_client.post(
+        "/api/v1/driver_instructions",
+        data={"name_instruction": "Old Guide", "version": "1", "is_active": "false"},
+        files=[("pdf_files", _pdf_bytes())],
+    )
+    assert active.status_code == 201 and inactive.status_code == 201
+    active_id = active.json()["id"]
+    inactive_id = inactive.json()["id"]
+
+    fahrer = Fahrer(
+        driver_uid="123456",
+        password=get_password_hash("pass"),
+        name="Driver",
+        lastname="One",
+        lkw="",
+        chassi="",
+    )
+    db_session.add(fahrer)
+    db_session.commit()
+    token = issue_token(db_session, subject_type="fahrer", subject_id=fahrer.id_fahrer)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = client.get("/api/v1/driver_instructions", headers=headers)
+    assert resp.status_code == 200
+    ids = [i["id"] for i in resp.json()]
+    assert active_id in ids
+    assert inactive_id not in ids
+
+    assert client.get(f"/api/v1/driver_instructions/{active_id}", headers=headers).status_code == 200
+    assert client.get(f"/api/v1/driver_instructions/{inactive_id}", headers=headers).status_code == 404
+
+
 def test_get_one_and_delete_instruction(admin_client, b2):
     create = admin_client.post(
         "/api/v1/driver_instructions",

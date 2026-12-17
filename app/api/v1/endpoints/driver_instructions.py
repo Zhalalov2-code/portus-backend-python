@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, safe_commit
-from app.core.security import get_current_user
+from app.core.security import get_current_subject, get_current_user
 from app.models.driver_instruction_file import DriverInstructionFile
 from app.models.driver_instructions import DriverInstructions
 from app.schemas.driver_instructions import DriverInstructionResponse
@@ -239,19 +239,23 @@ def create_driver_instruction(
 @router.get("", response_model=list[DriverInstructionResponse])
 def get_driver_instructions(
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    subject: dict = Depends(get_current_subject),
 ):
-    return db.query(DriverInstructions).order_by(DriverInstructions.id.desc()).all()
+    query = db.query(DriverInstructions)
+    # Drivers see only active instructions; staff sees everything.
+    if subject.get("type") == "fahrer":
+        query = query.filter(DriverInstructions.is_active.is_(True))
+    return query.order_by(DriverInstructions.id.desc()).all()
 
 
 @router.get("/{instruction_id}", response_model=DriverInstructionResponse)
 def get_driver_instruction(
     instruction_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    subject: dict = Depends(get_current_subject),
 ):
     instruction = db.query(DriverInstructions).filter(DriverInstructions.id == instruction_id).first()
-    if not instruction:
+    if not instruction or (subject.get("type") == "fahrer" and not instruction.is_active):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Инструкция не найдена")
     return instruction
 

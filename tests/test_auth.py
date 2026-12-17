@@ -37,7 +37,7 @@ def test_user_login_failure(client, db_session):
 def test_fahrer_login_success(client, db_session):
     # Create test driver
     fahrer = Fahrer(
-        driver_code="DRV001",
+        driver_uid="DRV001",
         password=get_password_hash("driverpass"),
         name="Driver",
         lastname="Test",
@@ -49,7 +49,7 @@ def test_fahrer_login_success(client, db_session):
 
     # Attempt login
     response = client.post("/api/v1/auth/login/fahrer", json={
-        "driver_code": "DRV001",
+        "driver_uid": "DRV001",
         "password": "driverpass"
     })
     
@@ -57,4 +57,4 @@ def test_fahrer_login_success(client, db_session):
     data = response.json()
     assert "token" in data
     assert data["type"] == "fahrer"
-    assert data["fahrer"]["driver_code"] == "DRV001"
+    assert data["fahrer"]["driver_uid"] == "DRV001"

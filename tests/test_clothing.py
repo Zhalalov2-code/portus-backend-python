@@ -8,7 +8,7 @@ from app.models.user import User, UserModuleAccess
 @pytest.fixture
 def sample_fahrer(db_session):
     fahrer = Fahrer(
-        driver_code="DRV001",
+        driver_uid="DRV001",
         password="x",
         name="Max",
         lastname="Muster",

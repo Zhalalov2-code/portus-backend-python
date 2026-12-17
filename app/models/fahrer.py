@@ -10,7 +10,7 @@ class Fahrer(Base):
     __tablename__ = "fahrer"
 
     id_fahrer: Mapped[int] = mapped_column(primary_key=True, index=True, autoincrement=True)
-    driver_code: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, nullable=True)
+    driver_uid: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, nullable=True)
     password: Mapped[str] = mapped_column(String(300), nullable=False)
     name: Mapped[str] = mapped_column(String(30), nullable=False)
     lastname: Mapped[str] = mapped_column(String(30), nullable=False)

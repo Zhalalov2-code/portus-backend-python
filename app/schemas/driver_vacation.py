@@ -31,6 +31,7 @@ class VacationDecision(BaseModel):
 
 class FahrerShortInfo(BaseModel):
     id_fahrer: int
+    driver_uid: Optional[str] = None
     name: str
     lastname: str
     model_config = ConfigDict(from_attributes=True)
@@ -40,6 +41,7 @@ class VacationResponse(BaseModel):
 
     id: int
     id_fahrer: int
+    driver_uid: Optional[str] = None
     start_date: date
     end_date: date
     count_day_vacation: int

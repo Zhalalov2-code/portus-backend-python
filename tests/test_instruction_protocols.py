@@ -16,7 +16,7 @@ def _png_bytes() -> bytes:
 
 def _seed_fahrer(db):
     f = Fahrer(
-        driver_code="P001",
+        driver_uid="P001",
         password="x",
         name="Max",
         lastname="Mustermann",
